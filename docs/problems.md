@@ -13,8 +13,8 @@ What we ran into with Blood 0.0.26 on Windows, and what to do about it. Issues w
 | `@indirect` can't take a typed function address | Declare it as `u64` and pass `address.raw()` | [#567, "`@indirect` `extern service` rejects `std.ffi.CFn`…"](https://github.com/anomalyco/blood/issues/567) |
 | Builds can fail in very deep folders | Keep your project's path short | [#2108, "Windows: installed blood.exe fails with "I/O errno 2" on projects >= ~93 chars…"](https://github.com/anomalyco/blood/issues/2108). We haven't hit this ourselves |
 | `blood lint` can call a private callback dead code when only Windows calls it | Make the callback `pub` | [#10818, "A private `@c_fn` used only through `@c_symbol` is reported as dead…"](https://github.com/anomalyco/blood/issues/10818) |
-| No atomic operations on memory Windows gave you | Use a Windows lock, as `change_count` in [delegate.blood](../winrt/src/delegate.blood) does | None that asks for just this. [Our draft](../upstream/atomics-on-c-memory.md) |
-| A confusing error when a helper provides a layer that uses `@indirect` | Provide the layer in `main`, a test or a `@c_fn` | None found. [Our draft](../upstream/indirect-layer-message.md) |
+| No atomic operations on memory Windows gave you | Use a Windows lock, as `change_count` in [delegate.blood](../winrt/src/delegate.blood) does | [#4157, "Atomic loads and stores through `std.ffi.Ptr`…"](https://github.com/anomalyco/blood/issues/4157) |
+| A confusing error when a helper provides a layer that uses `@indirect` | Provide the layer in `main`, a test or a `@c_fn`, inside `provide { std.Unsafe }` | [#2383, "Windows: a layer that calls `std.os.lstat_bytes` can't be provided anywhere…"](https://github.com/anomalyco/blood/issues/2383) |
 
 ## Things that surprised us
 

@@ -58,7 +58,7 @@ You can't add this repo with `blood pkg add`, because Blood 0.0.26 doesn't let d
 | `samples` | The samples above |
 | `tools/winmd` | Reads Windows' metadata and writes typed Blood bindings. Needs the .NET 10 SDK or newer, and only when you add types |
 | `scripts` | Start an app, publish one, and test every sample |
-| `upstream` | Drafts of reports for the Blood project. **None of these have been filed** |
+| `upstream` | Draft comments for existing Blood issues. **None have been posted** |
 
 To run the tests:
 
