@@ -33,6 +33,11 @@ blood run hello_winui.main
 | [hello-winui](samples/hello-winui/src/main.blood) | Open a WinUI window and handle a click | `blood run hello_winui.main` |
 | [winui-controls](samples/winui-controls/src/main.blood) | Fill a list, show a dialog, change theme and work on another thread | `blood run winui_controls.main` |
 
+**Then read a full app:** [credentialexplorer.blood](https://github.com/shanselman/credentialexplorer.blood) uses Win32, WinRT and WinUI together, and compares its size, speed and code with the C# original.
+
+- **Run it with `--demo`.** Without that, it opens your real Windows credentials and shows their names and usernames.
+- **Copy code from here, not from there.** It uses an earlier COM layer of its own that's easier to get wrong.
+
 ## Start your own app
 
 ```powershell
@@ -77,7 +82,7 @@ Others are using Blood on Windows too:
 - [kouhe3](https://github.com/anomalyco/blood/issues/5384) is generating Blood bindings from Microsoft's Win32 metadata, which would cover thousands of functions and COM interfaces. This repo's generator reads WinRT metadata only.
 - [gdblood](https://github.com/Den1zzDev/gdblood) by Den1zzDev connects Blood to the Godot engine and meets many of the same problems with tables of functions.
 - Blood's own [`ui`](https://github.com/anomalyco/blood/tree/v0.0.26/pkg/ui) package draws windows on Windows, macOS and Linux.
-- This code started in a Blood port of [Credential Explorer](https://github.com/shanselman/CredentialExplorer), a C# and WinUI app.
+- This code started in [credentialexplorer.blood](https://github.com/shanselman/credentialexplorer.blood), a port of the C# app [Credential Explorer](https://github.com/shanselman/CredentialExplorer).
 
 ## License
 
