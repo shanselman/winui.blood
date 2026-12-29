@@ -11,16 +11,22 @@ $script:failed = 0
 function Check($what, $ok, $detail) {
     if ($ok) { "  ok    $what" } else { $script:failed++; "  WRONG $what ($detail)" }
 }
+# Runs a program and returns everything it prints. Windows PowerShell treats stderr as errors.
+function Run {
+    $ErrorActionPreference = 'Continue'
+    $program, $rest = $args
+    & $program @rest 2>&1 | ForEach-Object { "$_" } | Out-String
+}
 function Build($sample) {
     $exe = "build\$sample.exe"
-    $out = & blood build "$($sample.Replace('-', '_')).main" --release -o $exe 2>&1 | Out-String
+    $out = Run blood build "$($sample.Replace('-', '_')).main" --release -o $exe
     if ($LASTEXITCODE) { throw "$sample didn't build:`n$out" }
     (Resolve-Path $exe).Path
 }
 function RunConsole($sample) {
     $exe = Build $sample
     Push-Location build
-    try { $out = & $exe 2>&1 | Out-String } finally { Pop-Location }
+    try { $out = Run $exe } finally { Pop-Location }
     Check "$sample exits with 0" ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE, $out"
     $script:output = $out
 }
