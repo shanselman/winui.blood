@@ -50,7 +50,7 @@ pub fn run(name: str, launched: std.ffi.CFn<fn(u64) -> ()>, state: u64) -> u8 ne
     let _ = Shell.set_dpi_context(-4)
     try { winrt.init(.Single)?; start_runtime()? } catch {
         f => {
-            fatal(name, "This app needs Windows 11 and Windows App Runtime 2.5.1 or newer (x64):\nhttps://aka.ms/windowsappsdk", f)
+            fatal(name, "This app needs Windows 11 and Windows App Runtime 2.5.1 or newer (x64):\nhttps://learn.microsoft.com/windows/apps/windows-app-sdk/downloads", f)
             return 1
         },
     }
