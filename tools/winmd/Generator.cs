@@ -68,9 +68,16 @@ sealed partial class Generator(Metadata md, string versions)
         body.Append($"priv const IID_{blood}: winrt.Guid = {Words(md.Iid(iface))}\n");
         if (md.IsDelegate(name))
         {
-            var count = md.Methods(name).Single(m => m.Name == "Invoke").Parameters.Length;
+            var invoke = md.Methods(name).Single(m => m.Name == "Invoke");
+            var count = invoke.Parameters.Length;
             if (count > 2) throw new UserError($"{name} takes {count} arguments. Only delegates with up to 2 are supported.");
+            if (invoke.Return != "Void") throw new UserError($"{name} returns {invoke.Return}. Only delegates that return nothing are supported.");
+            // One function handles every event, so each argument has to arrive in an integer register.
+            foreach (var p in invoke.Parameters.Where(p => p is "Single" or "Double" || p.EndsWith('&') || p.EndsWith("[]") || p == "System.Guid" || !p.Contains('<') && p.Contains('.') && md.IsStruct(p)))
+                throw new UserError($"{name} takes a {p}. Delegates can only take objects, text, enums and whole numbers.");
             body.Append($"/// Calls `target(state, sender, args)` for each event. Release it once it's registered.\n");
+            if (invoke.Parameters.Any(p => p is "Boolean" or "Byte" or "Int16" or "UInt16" or "Char" or "Int32" or "UInt32" || !p.Contains('<') && p.Contains('.') && md.IsEnum(p)))
+                body.Append("/// Convert a small number first, as in `args.to_i32()`: its upper bits hold leftovers.\n");
             body.Append($"pub fn {blood}.new(target: std.ffi.CFn<fn(u64, u64, u64) -> ()>, state: u64) -> {blood} needs {{ std.Unsafe, winrt.Com }} fails {{ winrt.Failed }} {{\n");
             body.Append($"    {blood} {{ raw: winrt.delegate(target.raw(), state, IID_{blood}, {count})? }}\n}}\n");
         }
@@ -152,6 +159,8 @@ sealed partial class Generator(Metadata md, string versions)
         if (!type.Contains('<') && md.IsStruct(type))
         {
             var fields = md.Fields(type);
+            // Windows aligns a GUID to 4 bytes and winrt.Guid to 8, so later fields would be misplaced.
+            if (HoldsGuid(type)) throw new UserError($"{where}: {type} holds a GUID, which isn't supported.");
             if (fields.Any(f => f.Type is "String" or "Object" || f.Type.Contains('<'))) throw new UserError($"{where}: {type} holds references, which isn't supported.");
             var n = ValueType(type);
             var zero = $"{n} {{ {string.Join(", ", fields.Select(f => $"{Snake(f.Name)}: {ShapeOf(f.Type).Zero}"))} }}";
@@ -159,6 +168,8 @@ sealed partial class Generator(Metadata md, string versions)
         }
         return new("winrt.Object", "u64", "0", _ => throw new UserError($"{where}: add {type} to the bindings file to pass one."), r => $"winrt.Object.from_raw({r})");
     }
+
+    bool HoldsGuid(string type) => md.Fields(type).Any(f => f.Type == "System.Guid" || f.Type.Contains('.') && !f.Type.Contains('<') && f.Type != "System.Guid" && md.IsStruct(f.Type) && HoldsGuid(f.Type));
 
     (int Size, int Align) Layout(string type)
     {
@@ -189,6 +200,8 @@ sealed partial class Generator(Metadata md, string versions)
         string[] wanted = [member, "get_" + member, "put_" + member, "add_" + member, "remove_" + member];
         if (md.IsInterface(type))
         {
+            if (!md.Methods(type).Any(m => wanted.Contains(m.Name)))
+                throw new UserError($"{type} has no member called {member}. If it belongs to {string.Join(" or ", md.Interfaces(type).Select(i => i.Name).DefaultIfEmpty("another interface"))}, list that too.");
             WriteAll(md.Methods(type), wanted, type, null, type, member);
             return;
         }

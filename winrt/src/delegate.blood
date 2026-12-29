@@ -58,6 +58,7 @@ pub fn change_count(addr: u64, up: bool) -> u32 needs { std.Unsafe, Sys } {
 
 @c_fn("winrt_query")
 pub fn on_query(this: u64, iid: u64, r: u64) -> i32 {
+    if r == 0 { return E_POINTER.to_i32() }
     provide { std.Unsafe } { provide { Com } {
         let want = read_guid(iid)
         if want == IID_IUnknown || want == IID_IAgileObject || want == read_guid(this + IID) {

@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$Folder
 )
 $ErrorActionPreference = 'Stop'
+if ($Name -in 'winrt', 'winui', 'tools', 'scripts') { throw "$Name is the name of a folder the app needs. Pick another." }
 $repo = Split-Path $PSScriptRoot
 $Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
 if ((Test-Path $Folder) -and (Get-ChildItem $Folder -Force)) { throw "$Folder isn't empty." }

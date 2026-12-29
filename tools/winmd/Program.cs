@@ -106,6 +106,29 @@ static int Test(Metadata md, string? headers)
         }
     }
     Console.WriteLine($"{count - bad} of {count} interface IDs are right.");
+
+    // Things it can't do have to be errors. Wrong bindings would compile and then misbehave.
+    (string Line, string Message)[] refused =
+    [
+        ("P = Windows.Foundation.AsyncOperationProgressHandler<Object, Double>", "takes a Double"),
+        ("Microsoft.UI.Xaml.CreateDefaultValueCallback", "returns Object"),
+        ("D = Windows.Foundation.IReference<Windows.System.Power.Thermal.PowerThermalChannelData> : Value", "holds a GUID"),
+        ("Windows.Foundation.IAsyncAction : Status", "Windows.Foundation.IAsyncInfo"),
+        ("Windows.Foundation.PropertyValue : CreateInt32Array", "arrays aren't supported"),
+        ("Windows.Globalization.Calendar : Yaer", "no member called Yaer"),
+    ];
+    var bindings = Path.GetTempFileName();
+    foreach (var (line, message) in refused)
+    {
+        File.WriteAllText(bindings, "namespace test\n" + line);
+        var said = "nothing";
+        try { new Generator(md, "").Run(bindings); } catch (UserError e) { said = e.Message; }
+        if (said.Contains(message)) continue;
+        bad++;
+        Console.WriteLine($"should be refused: {line}\n  want {message}\n  got  {said}");
+    }
+    File.Delete(bindings);
+    if (bad == 0) Console.WriteLine($"{refused.Length} unsupported bindings are refused.");
     return bad == 0 ? 0 : 1;
 
     // Reads the simple, un-nested generics. Others use generated C names that can't be reversed.

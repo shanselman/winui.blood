@@ -88,9 +88,11 @@ If a method takes a type you haven't listed, the tool tells you which line to ad
 
 ### What the generator can't do
 
+It stops with an error for the first three. The rest need more work from you.
+
 - Arrays, as arguments or results
-- Structs that contain text or objects
-- Events with more than two arguments
+- Structs that contain text, objects or GUIDs
+- Events with more than two arguments, arguments that are structs or decimal numbers, or a return value
 - Subclassing. `app.blood` shows how to do it by hand
 - Waiting for async methods. They return an untyped object, and you'd need to generate its `IAsyncOperation` type
 - Older COM interfaces and Win32 functions, which aren't in WinRT metadata
@@ -107,4 +109,4 @@ dotnet run --project tools/winmd -- test "${env:ProgramFiles(x86)}\Windows Kits\
 3628 of 3628 interface IDs are right.
 ```
 
-Without the folder it checks seven known IDs, which works on any PC.
+Without the folder it checks seven known IDs, which works on any PC. Either way, it also checks that things on the list above are refused, because wrong bindings would compile and then misbehave.

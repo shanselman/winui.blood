@@ -9,6 +9,7 @@ pub shareable extern service Shell {
     fn window_dpi(window: u64) -> u32 = "GetDpiForWindow"
     fn message_box(owner: u64, @ptr text: [u16], @ptr title: [u16], flags: u32) -> i32 = "MessageBoxW"
     fn exit_process(code: u32) = "ExitProcess"
+    fn heap_free(heap: u64, flags: u32, p: u64) -> i32 = "HeapFree"
 
     @indirect fn create_dependency(fp: u64, user: u64, @ptr family: [u16], min_version: u64, architectures: i32, lifetime: i32, artifact: u64, options: i32, mut id: u64) -> i32
     @indirect fn add_dependency(fp: u64, id: u64, rank: i32, options: i32, mut context: u64, mut full_name: u64) -> i32
@@ -53,7 +54,7 @@ pub fn run(name: str, launched: std.ffi.CFn<fn(u64) -> ()>, state: u64) -> u8 ne
             return 1
         },
     }
-    try { start_application(name, launched.raw(), state)?; 0 } catch {
+    try { start_application(launched.raw(), state)?; 0 } catch {
         f => { fatal(name, "WinUI couldn't start.", f); 1 },
     }
 }
@@ -72,10 +73,13 @@ pub fn start_runtime() needs { std.Unsafe, WinUI } fails { winrt.Failed } {
     let context: u64 = 0
     let name: u64 = 0
     winrt.check(Shell.create_dependency(windows_11_function(c"TryCreatePackageDependency")?, 0, winrt.wide(RUNTIME_FAMILY), RUNTIME_MIN, 0, 0, 0, 0, mut id))?
-    defer winrt.Sys.free(id)
+    defer free_text(id)
     winrt.check(Shell.add_dependency(windows_11_function(c"AddPackageDependency")?, id, 0, 0, mut context, mut name))?
-    winrt.Sys.free(name)
+    free_text(name)
 }
+
+/// These two functions' text comes from the process heap, not from COM's allocator.
+priv fn free_text(p: u64) needs { WinUI } { let _ = Shell.heap_free(winrt.Sys.process_heap(), 0, p) }
 
 /// Looked up by name so that the program can still start, and explain itself, on Windows 10.
 priv fn windows_11_function(name: std.ffi.CStr) -> u64 needs { WinUI } fails { winrt.Failed } {

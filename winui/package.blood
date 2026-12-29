@@ -14,6 +14,7 @@ Package {
             "GetDpiForWindow"
             "MessageBoxW"
             "ExitProcess"
+            "HeapFree"
         ]
         windows: Link { libs: ["user32"] }
     }

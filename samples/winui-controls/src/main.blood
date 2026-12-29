@@ -212,10 +212,12 @@ fn handle(a: App, kind: Kind, args: winrt.Object) needs { std.Unsafe, winui.WinU
             else { say(a, "Give it time.", winui.InfoBarSeverity.Warning)? }
         },
         .Count => {
-            busy(a, true)?
             // The queue and handler are COM objects that any thread may use, so pass their addresses.
             let job = std.hot.box_new_shared(Job { answer: a.answer, queue: a.queue, counted: a.counted })
-            let _ = Threads.submit(Callbacks.work().raw(), job, 0)
+            try { winrt.check_win32(Threads.submit(Callbacks.work().raw(), job, 0))? } catch {
+                f => { let _ = std.hot.box_into_inner<Job>(job); fail f },
+            }
+            busy(a, true)?
         },
         .Counted => {
             busy(a, false)?
@@ -251,7 +253,7 @@ struct Job { answer: u64, queue: winui.DispatcherQueue, counted: winui.Dispatche
 /// Runs on a Windows thread-pool thread. It must not touch any control.
 @c_fn("controls_work")
 pub fn work(instance: u64, job: u64) {
-    let j = std.hot.box_take<Job>(job)
+    let j = std.hot.box_into_inner<Job>(job)
     provide { std.Unsafe } { provide { winui.WinUI, Threads } {
         let n: u64 = 0
         for _ in 0..10 { Threads.sleep(100); n += 10 }

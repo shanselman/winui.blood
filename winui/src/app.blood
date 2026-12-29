@@ -22,7 +22,7 @@ priv const METADATA_TABLE: u64 = 112
 priv const SIZE: u64 = 184
 
 /// Runs the message loop, and returns when the app ends.
-priv fn start_application(name: str, launched: u64, state: u64) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+priv fn start_application(launched: u64, state: u64) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
     // It lives until the process ends, so it's never freed.
     let app = winrt.Sys.alloc(SIZE)
     if app == 0 { fail winrt.Failed { code: winrt.E_OUTOFMEMORY } }
@@ -99,6 +99,7 @@ pub fn app_launched(this: u64, args: u64) -> i32 {
 }
 
 priv fn find(app: u64, iid: u64, r: u64) -> i32 needs { std.Unsafe, WinUI } {
+    if r == 0 { return winrt.E_POINTER.to_i32() }
     let want = winrt.read_guid(iid)
     let mine = if want == winrt.IID_IUnknown || want == winrt.IID_IInspectable || want == IID_ApplicationOverrides { app + OVERRIDES }
         else if want == IID_XamlMetadataProvider { app + METADATA }

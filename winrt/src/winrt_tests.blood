@@ -42,6 +42,7 @@ test "mistakes are errors, not crashes" {
         defer text.release()
         assert code(try api.PropertySet.cast(text)) == E_NOINTERFACE
         assert code(try api.PropertySet.cast(Object.none())) == E_POINTER
+        assert Sys.on_query().raw() != 0 && on_query(0, 0, 0) == E_POINTER.to_i32()
         // Windows' own errors come back too: E_INVALIDARG for something that isn't an address.
         assert code(try api.Uri.create_uri("no scheme")) == 0x8007_0057
         assert Failed { code: 0x8007_0005 }.message().ends_with("(0x80070005)")
