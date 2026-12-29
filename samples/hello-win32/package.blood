@@ -1,0 +1,7 @@
+/// Calls plain Windows functions. Uses nothing else from this repo.
+Package {
+    name: "hello-win32"
+    src: "src"
+    entry: "hello_win32.main"
+    ffi: Ffi { symbols: ["GetTickCount64", "GetSystemDirectoryW", "GetFileAttributesW", "GetLastError"] }
+}

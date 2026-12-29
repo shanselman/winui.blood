@@ -1,0 +1,66 @@
+# The WinUI types this library covers. Each line becomes a Blood type with the methods you name:
+#
+#     Full.Type.Name : Member Member      a property gives a getter and a setter
+#     NewName = Full.Type.Name : Member   when two types share a short name, or for generics
+#
+# `new` creates the object. Members of base classes work too. Enums and structs come along
+# when a method uses them. After editing, run this from the repo's top folder:
+#
+#     dotnet run --project tools/winmd -- gen winui/bindings.txt winui/src/bindings.blood
+
+namespace winui
+
+# The application. The interfaces are for app.blood, which implements them.
+Microsoft.UI.Xaml.Application : Current Resources Start
+ApplicationFactory = Microsoft.UI.Xaml.IApplicationFactory
+ApplicationOverrides = Microsoft.UI.Xaml.IApplicationOverrides
+ApplicationStarted = Microsoft.UI.Xaml.ApplicationInitializationCallback
+XamlMetadataProvider = Microsoft.UI.Xaml.Markup.IXamlMetadataProvider
+Microsoft.UI.Xaml.ResourceDictionary : MergedDictionaries
+Dictionaries = Windows.Foundation.Collections.IVector<Microsoft.UI.Xaml.ResourceDictionary> : Append
+Microsoft.UI.Xaml.Controls.XamlControlsResources : new
+Microsoft.UI.Xaml.Markup.XamlReader : Load
+
+# Windows
+Microsoft.UI.Xaml.Window : new Content Title DispatcherQueue SystemBackdrop AppWindow Activate Close Closed
+Microsoft.UI.Windowing.AppWindow : Resize Move
+Microsoft.UI.Xaml.Media.SystemBackdrop
+Microsoft.UI.Xaml.Media.MicaBackdrop : new
+Microsoft.UI.Dispatching.DispatcherQueue : TryEnqueue
+
+# What controls have in common
+Microsoft.UI.Xaml.UIElement : Visibility XamlRoot
+Microsoft.UI.Xaml.XamlRoot
+Microsoft.UI.Xaml.FrameworkElement : FindName DataContext RequestedTheme
+Microsoft.UI.Xaml.Controls.Control : IsEnabled
+
+# Controls
+Microsoft.UI.Xaml.Controls.Button : Content Click
+Microsoft.UI.Xaml.Controls.TextBlock : Text
+Microsoft.UI.Xaml.Controls.TextBox : Text TextChanged
+Microsoft.UI.Xaml.Controls.CheckBox : IsChecked Click
+Microsoft.UI.Xaml.Controls.ToggleSwitch : IsOn Toggled
+Microsoft.UI.Xaml.Controls.Slider : Value ValueChanged
+Microsoft.UI.Xaml.Controls.ProgressBar : Value IsIndeterminate
+Microsoft.UI.Xaml.Controls.ProgressRing : IsActive
+Microsoft.UI.Xaml.Controls.InfoBar : Message IsOpen Severity
+Microsoft.UI.Xaml.Controls.ComboBox : SelectedIndex Items SelectionChanged
+Microsoft.UI.Xaml.Controls.ListView : SelectedIndex Items SelectionChanged
+Microsoft.UI.Xaml.Controls.ItemCollection
+Items = Windows.Foundation.Collections.IVector<Object> : Append Clear GetAt Size
+Microsoft.UI.Xaml.Controls.ContentDialog : Title Content XamlRoot ShowAsync Closed
+
+# Event handlers
+Microsoft.UI.Xaml.RoutedEventHandler
+Microsoft.UI.Xaml.Controls.TextChangedEventHandler
+Microsoft.UI.Xaml.Controls.SelectionChangedEventHandler
+Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventHandler
+Microsoft.UI.Dispatching.DispatcherQueueHandler
+WindowClosedHandler = Windows.Foundation.TypedEventHandler<Object, Microsoft.UI.Xaml.WindowEventArgs>
+DialogClosedHandler = Windows.Foundation.TypedEventHandler<Microsoft.UI.Xaml.Controls.ContentDialog, Microsoft.UI.Xaml.Controls.ContentDialogClosedEventArgs>
+Microsoft.UI.Xaml.Controls.ContentDialogClosedEventArgs : Result
+
+# Lists and Content take objects, so plain values have to be boxed
+Windows.Foundation.PropertyValue : CreateString CreateDouble CreateBoolean
+Windows.Foundation.IPropertyValue : GetString GetDouble GetBoolean
+OptionalBool = Windows.Foundation.IReference<Boolean> : Value

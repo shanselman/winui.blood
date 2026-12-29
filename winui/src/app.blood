@@ -1,0 +1,174 @@
+/// The XAML `Application`, which WinUI requires every app to subclass.
+///
+/// COM subclassing works by wrapping. Windows creates its own Application inside ours and sends
+/// every request to ours first. We answer two interfaces and pass everything else to theirs:
+///
+/// - `IApplicationOverrides`, whose `OnLaunched` says it's time to create a window.
+/// - `IXamlMetadataProvider`, which XAML asks about types it doesn't know, such as `InfoBar`.
+///   WinUI has an object with the answers, so we forward the questions.
+///
+/// Our object is one block of memory: 8-byte fields, then two method tables.
+namespace winui
+
+priv const OVERRIDES: u64 = 0
+priv const METADATA: u64 = 8
+priv const COUNT: u64 = 16
+priv const INNER: u64 = 24
+priv const PROVIDER: u64 = 32
+priv const LAUNCHED: u64 = 40
+priv const STATE: u64 = 48
+priv const OVERRIDES_TABLE: u64 = 56
+priv const METADATA_TABLE: u64 = 112
+priv const SIZE: u64 = 184
+
+/// Runs the message loop, and returns when the app ends.
+priv fn start_application(name: str, launched: u64, state: u64) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    // It lives until the process ends, so it's never freed.
+    let app = winrt.Sys.alloc(SIZE)
+    if app == 0 { fail winrt.Failed { code: winrt.E_OUTOFMEMORY } }
+    winrt.store(app + OVERRIDES, app + OVERRIDES_TABLE)
+    winrt.store(app + METADATA, app + METADATA_TABLE)
+    winrt.store(app + COUNT, 1)
+    winrt.store(app + INNER, 0)
+    winrt.store(app + PROVIDER, 0)
+    winrt.store(app + LAUNCHED, launched)
+    winrt.store(app + STATE, state)
+    // Both tables begin with the same six methods: three from COM, three from WinRT.
+    for (table, query, add_ref, release) in [
+        (app + OVERRIDES_TABLE, Shell.app_query().raw(), Shell.app_add_ref().raw(), Shell.app_release().raw()),
+        (app + METADATA_TABLE, Shell.meta_query().raw(), Shell.meta_add_ref().raw(), Shell.meta_release().raw()),
+    ] {
+        winrt.store(table, query)
+        winrt.store(table + 8, add_ref)
+        winrt.store(table + 16, release)
+        winrt.store(table + 24, Shell.app_iids().raw())
+        winrt.store(table + 32, Shell.app_name().raw())
+        winrt.store(table + 40, Shell.app_trust().raw())
+    }
+    winrt.store(app + OVERRIDES_TABLE + 48, Shell.app_launched().raw())
+    winrt.store(app + METADATA_TABLE + 48, Shell.meta_type().raw())
+    winrt.store(app + METADATA_TABLE + 56, Shell.meta_type_by_name().raw())
+    winrt.store(app + METADATA_TABLE + 64, Shell.meta_xmlns().raw())
+
+    let started = ApplicationStarted.new(Shell.on_start(), app)?
+    defer started.release()
+    Application.start(started)?
+}
+
+/// WinUI calls this once its thread is ready for an Application.
+@c_fn("winui_start")
+pub fn on_start(app: u64, args: u64, unused: u64) {
+    provide { std.Unsafe } { provide { WinUI } {
+        try { create_application(app)? } catch { f => fatal("WinUI", "WinUI couldn't create the application.", f) }
+    } }
+}
+
+priv fn create_application(app: u64) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    winrt.store(app + PROVIDER, winrt.activate("Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider", IID_XamlMetadataProvider)?)
+    let f = winrt.factory("Microsoft.UI.Xaml.Application", IID_ApplicationFactory)?
+    defer winrt.release(f)
+    let inner: u64 = 0
+    let whole: u64 = 0
+    // Method 6 is CreateInstance(outer, out inner).
+    winrt.check(winrt.Vtbl.compose(winrt.method(f, 6)?, f, app, mut inner, mut whole))?
+    winrt.store(app + INNER, inner)
+}
+
+/// Adds the styles that make controls look like Windows 11.
+priv fn load_styles() needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    let app = Application.current()?
+    defer app.release()
+    let resources = app.resources()?
+    defer resources.release()
+    let merged = resources.merged_dictionaries()?
+    defer merged.release()
+    let controls = XamlControlsResources.new()?
+    defer controls.release()
+    let styles = ResourceDictionary.cast(controls.object())?
+    defer styles.release()
+    merged.append(styles)?
+}
+
+@c_fn("winui_app_launched")
+pub fn app_launched(this: u64, args: u64) -> i32 {
+    provide { std.Unsafe } { provide { WinUI } {
+        try { load_styles()? } catch { f => fatal("WinUI", "WinUI couldn't load its styles.", f) }
+        Shell.launched(winrt.load(this + LAUNCHED), winrt.load(this + STATE))
+        0
+    } }
+}
+
+priv fn find(app: u64, iid: u64, r: u64) -> i32 needs { std.Unsafe, WinUI } {
+    let want = winrt.read_guid(iid)
+    let mine = if want == winrt.IID_IUnknown || want == winrt.IID_IInspectable || want == IID_ApplicationOverrides { app + OVERRIDES }
+        else if want == IID_XamlMetadataProvider { app + METADATA }
+        else { 0 }
+    if mine != 0 {
+        let _ = winrt.change_count(app + COUNT, true)
+        winrt.store(r, mine)
+        return 0
+    }
+    winrt.store(r, 0)
+    let inner = winrt.load(app + INNER)
+    if inner == 0 { return winrt.E_NOINTERFACE.to_i32() }
+    try { winrt.store(r, winrt.query(inner, want)?); 0 } catch { winrt.Failed { code } => code.to_i32() }
+}
+
+@c_fn("winui_app_query")
+pub fn app_query(this: u64, iid: u64, r: u64) -> i32 {
+    provide { std.Unsafe } { provide { WinUI } { find(this, iid, r) } }
+}
+@c_fn("winui_app_add_ref")
+pub fn app_add_ref(this: u64) -> u32 {
+    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this + COUNT, true) } }
+}
+@c_fn("winui_app_release")
+pub fn app_release(this: u64) -> u32 {
+    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this + COUNT, false) } }
+}
+
+// The three WinRT methods. Nothing needs real answers from them.
+@c_fn("winui_app_iids")
+pub fn app_iids(this: u64, count: u64, list: u64) -> i32 {
+    provide { std.Unsafe } {
+        std.ffi.MutPtr.from_raw<u32>(count).write(0)
+        winrt.store(list, 0)
+        0
+    }
+}
+@c_fn("winui_app_name")
+pub fn app_name(this: u64, r: u64) -> i32 { provide { std.Unsafe } { winrt.store(r, 0); 0 } }
+@c_fn("winui_app_trust")
+pub fn app_trust(this: u64, r: u64) -> i32 { provide { std.Unsafe } { std.ffi.MutPtr.from_raw<i32>(r).write(0); 0 } }
+
+// ── Type questions from XAML. `this` points at the METADATA field, not at the start. ────────
+
+@c_fn("winui_meta_query")
+pub fn meta_query(this: u64, iid: u64, r: u64) -> i32 {
+    provide { std.Unsafe } { provide { WinUI } { find(this - METADATA, iid, r) } }
+}
+@c_fn("winui_meta_add_ref")
+pub fn meta_add_ref(this: u64) -> u32 {
+    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this - METADATA + COUNT, true) } }
+}
+@c_fn("winui_meta_release")
+pub fn meta_release(this: u64) -> u32 {
+    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this - METADATA + COUNT, false) } }
+}
+
+priv fn forward(this: u64, slot: u64, a: u64, b: u64) -> i32 needs { std.Unsafe, WinUI } {
+    let provider = winrt.load(this - METADATA + PROVIDER)
+    Shell.metadata(winrt.load(winrt.load(provider) + slot * 8), provider, a, b)
+}
+@c_fn("winui_meta_type")
+pub fn meta_type(this: u64, name: u64, r: u64) -> i32 {
+    provide { std.Unsafe } { provide { WinUI } { forward(this, 6, name, r) } }
+}
+@c_fn("winui_meta_type_by_name")
+pub fn meta_type_by_name(this: u64, name: u64, r: u64) -> i32 {
+    provide { std.Unsafe } { provide { WinUI } { forward(this, 7, name, r) } }
+}
+@c_fn("winui_meta_xmlns")
+pub fn meta_xmlns(this: u64, count: u64, list: u64) -> i32 {
+    provide { std.Unsafe } { provide { WinUI } { forward(this, 8, count, list) } }
+}

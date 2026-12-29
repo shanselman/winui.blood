@@ -1,0 +1,8 @@
+/// Uses WinRT classes through generated types.
+Package {
+    name: "hello-winrt"
+    src: "src"
+    entry: "hello_winrt.main"
+    deps: [Dep { name: "winrt", allow_ffi: true }]
+    ffi: Ffi { symbols: ["@indirect"] }
+}

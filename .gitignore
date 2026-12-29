@@ -1,0 +1,8 @@
+.blood/
+build/
+publish/
+bin/
+obj/
+*.exe
+*.pdb
+*.lnk

@@ -1,0 +1,96 @@
+/// Event handlers: COM objects written in Blood, for Windows to call.
+///
+/// Windows sees an object with four methods: the usual three, then Invoke. Its memory is laid out
+/// like this, with the method table inside the object:
+///
+///     0 address of the method table     32 interface ID, 16 bytes
+///     8 reference count                 48 how many arguments the event has
+///    16 the app's function              56 method table, 4 addresses
+///    24 the app's state
+namespace winrt
+
+priv const COUNT: u64 = 8
+priv const TARGET: u64 = 16
+priv const STATE: u64 = 24
+priv const IID: u64 = 32
+priv const ARGUMENTS: u64 = 48
+priv const TABLE: u64 = 56
+priv const SIZE: u64 = 88
+
+/// An event handler that calls `target(state, sender, args)`. An event with fewer arguments
+/// passes 0 for the rest. The caller holds one reference and releases it after registering.
+///
+/// Prefer the generated `RoutedEventHandler.new` and friends, which supply the ID and check the
+/// function's signature.
+pub fn delegate(target: u64, state: u64, iid: Guid, arguments: u64) -> u64 needs { std.Unsafe, Sys } fails { Failed } {
+    let o = Sys.alloc(SIZE)
+    if o == 0 { fail Failed { code: E_OUTOFMEMORY } }
+    store(o, o + TABLE)
+    store(o + COUNT, 1)
+    store(o + TARGET, target)
+    store(o + STATE, state)
+    store(o + IID, iid.lo)
+    store(o + IID + 8, iid.hi)
+    store(o + ARGUMENTS, arguments)
+    store(o + TABLE, Sys.on_query().raw())
+    store(o + TABLE + 8, Sys.on_add_ref().raw())
+    store(o + TABLE + 16, Sys.on_release().raw())
+    store(o + TABLE + 24, Sys.on_invoke().raw())
+    o
+}
+
+pub fn read_guid(p: u64) -> Guid needs { std.Unsafe } { Guid { lo: load(p), hi: load(p + 8) } }
+
+/// Adds 1 to the count at `addr`, or takes 1 away, and returns the new count.
+///
+/// Any thread may do this, and Blood 0.0.26 has no atomic operations on memory it didn't allocate.
+/// The process heap's lock is used because it isn't part of the object: with a lock inside, one
+/// thread could free the object while another is still letting go of it.
+pub fn change_count(addr: u64, up: bool) -> u32 needs { std.Unsafe, Sys } {
+    let heap = Sys.process_heap()
+    let _ = Sys.heap_lock(heap)
+    let n = load(addr)
+    n = if up { n + 1 } else { n - 1 }
+    store(addr, n)
+    let _ = Sys.heap_unlock(heap)
+    n.to_u32()
+}
+
+@c_fn("winrt_query")
+pub fn on_query(this: u64, iid: u64, r: u64) -> i32 {
+    provide { std.Unsafe } { provide { Com } {
+        let want = read_guid(iid)
+        if want == IID_IUnknown || want == IID_IAgileObject || want == read_guid(this + IID) {
+            let _ = change_count(this + COUNT, true)
+            store(r, this)
+            0
+        } else {
+            store(r, 0)
+            E_NOINTERFACE.to_i32()
+        }
+    } }
+}
+
+@c_fn("winrt_add_ref")
+pub fn on_add_ref(this: u64) -> u32 {
+    provide { std.Unsafe } { provide { Com } { change_count(this + COUNT, true) } }
+}
+
+@c_fn("winrt_release")
+pub fn on_release(this: u64) -> u32 {
+    provide { std.Unsafe } { provide { Com } {
+        let n = change_count(this + COUNT, false)
+        if n == 0 { Sys.free(this) }
+        n
+    } }
+}
+
+@c_fn("winrt_invoke")
+pub fn on_invoke(this: u64, sender: u64, args: u64) -> i32 {
+    provide { std.Unsafe } { provide { Com } {
+        let n = load(this + ARGUMENTS)
+        // Registers for arguments the event doesn't have hold leftovers.
+        Vtbl.event(load(this + TARGET), load(this + STATE), if n > 0 { sender } else { 0 }, if n > 1 { args } else { 0 })
+        0
+    } }
+}

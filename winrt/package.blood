@@ -1,0 +1,26 @@
+/// COM and WinRT from Blood, with no C code.
+Package {
+    name: "winrt"
+    version: "0.1.0"
+    src: "src"
+    ffi: Ffi {
+        symbols: [
+            "@indirect"
+            "winrt_*"
+            "RoInitialize"
+            "RoGetActivationFactory"
+            "RoActivateInstance"
+            "WindowsCreateString"
+            "WindowsDeleteString"
+            "WindowsGetStringRawBuffer"
+            "CoTaskMemAlloc"
+            "CoTaskMemFree"
+            "GetProcessHeap"
+            "HeapLock"
+            "HeapUnlock"
+            "GetLastError"
+            "FormatMessageW"
+        ]
+        windows: Link { libs: ["runtimeobject", "ole32"] }
+    }
+}

@@ -1,0 +1,262 @@
+/// More controls, a dialog, and work on another thread. Start with hello-winui.
+///
+/// One function handles every event. Each handler's state is an [[Event]] box that says which
+/// event it is and where the app's own box is.
+namespace winui_controls
+
+extern service Callbacks {
+    @c_symbol("controls_launched") fn launched() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("controls_event") fn event() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("controls_work") fn work() -> std.ffi.CFn<fn(u64, u64) -> ()>
+}
+
+pub shareable extern service Threads {
+    fn submit(callback: u64, context: u64, environment: u64) -> i32 = "TrySubmitThreadpoolCallback"
+    fn sleep(milliseconds: u32) = "Sleep"
+}
+
+@derive(Copy, Eq)
+enum Kind { Colour, Volume, Agree, Theme, Ask, Answered, Count, Counted }
+
+@derive(Copy)
+struct Event { kind: Kind, app: u64 }
+
+struct App {
+    window: winui.Window
+    page: winui.FrameworkElement
+    dialog: winui.ContentDialog
+    queue: winui.DispatcherQueue
+    /// Runs on the window's thread when the work is done.
+    counted: winui.DispatcherQueueHandler
+    /// Where the other thread leaves its answer. Any thread may use this box.
+    answer: u64
+}
+
+const COLOURS: [str; 3] = ["Red", "Green", "Blue"]
+
+const PAGE: str = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            Background="{ThemeResource LayerFillColorDefaultBrush}" Padding="32" Spacing="16">
+    <InfoBar x:Name="Status" IsOpen="True" IsClosable="False" Message="Try the controls."/>
+    <ComboBox x:Name="Colour" Header="Colour"/>
+    <Slider x:Name="Volume" Header="Volume" Maximum="100"/>
+    <ProgressBar x:Name="Level" AutomationProperties.Name="Level"/>
+    <CheckBox x:Name="Agree" Content="Yes, no or not sure" IsThreeState="True"/>
+    <ToggleSwitch x:Name="Theme" Header="Dark theme"/>
+    <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button x:Name="Ask" Content="Ask me"/>
+        <Button x:Name="Count" Content="Count in the background"/>
+        <ProgressRing x:Name="Busy" IsActive="False" AutomationProperties.Name="Busy"/>
+    </StackPanel>
+</StackPanel>
+"#
+
+const DIALOG: str = r#"
+<ContentDialog xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+               Title="Is Blood fun?" Content="There is no wrong answer."
+               PrimaryButtonText="Yes" CloseButtonText="Not yet" DefaultButton="Primary"/>
+"#
+
+pub fn main() -> u8 {
+    let app = std.hot.box_new(Option<App>.None)
+    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+        winui.run("WinUI controls", Callbacks.launched(), app)
+    } }
+}
+
+@c_fn("controls_launched")
+pub fn launched(app: u64) {
+    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+        try { std.hot.box_put(app, Option<App>.Some(open(app)?)) } catch { f => winui.fatal("WinUI controls", "The window couldn't open.", f) }
+    } }
+}
+
+/// Everything created here is kept until the app ends, unless it's released.
+fn open(app: u64) -> App needs { std.Unsafe, winui.WinUI, Callbacks } fails { winrt.Failed } {
+    // Empty the box, so events raised while we set up are ignored.
+    let _ = std.hot.box_take<Option<App>>(app)
+    let page = winui.load_xaml(PAGE)?
+
+    let colour = winui.ComboBox.take(page.find_name("Colour")?)?
+    defer colour.release()
+    fill(colour)?
+    let selected = winui.SelectionChangedEventHandler.new(Callbacks.event(), event(.Colour, app))?
+    defer selected.release()
+    let _ = colour.on_selection_changed(selected)?
+
+    let volume = winui.Slider.take(page.find_name("Volume")?)?
+    defer volume.release()
+    let moved = winui.RangeBaseValueChangedEventHandler.new(Callbacks.event(), event(.Volume, app))?
+    defer moved.release()
+    let _ = volume.on_value_changed(moved)?
+
+    let agree = winui.CheckBox.take(page.find_name("Agree")?)?
+    defer agree.release()
+    let ticked = click_handler(.Agree, app)?
+    defer ticked.release()
+    let _ = agree.on_click(ticked)?
+
+    let theme = winui.ToggleSwitch.take(page.find_name("Theme")?)?
+    defer theme.release()
+    let toggled = click_handler(.Theme, app)?
+    defer toggled.release()
+    let _ = theme.on_toggled(toggled)?
+
+    for (name, kind) in [("Ask", Kind.Ask), ("Count", Kind.Count)] {
+        let button = winui.Button.take(page.find_name(name)?)?
+        defer button.release()
+        let clicked = click_handler(kind, app)?
+        defer clicked.release()
+        let _ = button.on_click(clicked)?
+    }
+
+    let dialog_element = winui.load_xaml(DIALOG)?
+    defer dialog_element.release()
+    let dialog = winui.ContentDialog.cast(dialog_element.object())?
+    let answered = winui.DialogClosedHandler.new(Callbacks.event(), event(.Answered, app))?
+    defer answered.release()
+    let _ = dialog.on_closed(answered)?
+
+    let window = winui.Window.new()?
+    window.set_title("WinUI controls")?
+    winui.use_mica(window)?
+    winui.set_page(window, page)?
+    winui.resize(window, 520, 620)?
+    window.activate()?
+    App {
+        window
+        page
+        dialog
+        queue: window.dispatcher_queue()?
+        counted: winui.DispatcherQueueHandler.new(Callbacks.event(), event(.Counted, app))?
+        answer: std.hot.box_new_shared<u64>(0)
+    }
+}
+
+fn event(kind: Kind, app: u64) -> u64 { std.hot.box_new(Event { kind, app }) }
+
+fn click_handler(kind: Kind, app: u64) -> winui.RoutedEventHandler needs { std.Unsafe, winui.WinUI, Callbacks } fails { winrt.Failed } {
+    winui.RoutedEventHandler.new(Callbacks.event(), event(kind, app))?
+}
+
+fn fill(list: winui.ComboBox) needs { std.Unsafe, winui.WinUI } fails { winrt.Failed } {
+    let collection = list.items()?
+    defer collection.release()
+    // ItemCollection has no methods of its own. Its list methods belong to another interface.
+    let items = winui.Items.cast(collection.object())?
+    defer items.release()
+    for c in COLOURS {
+        let text = winui.boxed(c)?
+        defer text.release()
+        items.append(text)?
+    }
+}
+
+@c_fn("controls_event")
+pub fn on_event(state: u64, sender: u64, args: u64) {
+    let e = std.hot.with_box<Event, Event>(state) { e => e }
+    // Empty means we're already handling an event, and this one came from a change we just made.
+    let .Some(slot) = std.hot.try_box_take<Option<App>>(e.app) else { return }
+    if slot is .Some(a) {
+        provide { std.Unsafe } { provide { winui.WinUI, Callbacks, Threads } {
+            try { handle(a, e.kind, winrt.Object.from_raw(args))? } catch { f => winui.fatal("WinUI controls", "Something went wrong.", f) }
+        } }
+    }
+    std.hot.box_put(e.app, move slot)
+}
+
+fn handle(a: App, kind: Kind, args: winrt.Object) needs { std.Unsafe, winui.WinUI, Callbacks, Threads } fails { winrt.Failed } {
+    match kind {
+        .Colour => {
+            let list = winui.ComboBox.take(a.page.find_name("Colour")?)?
+            defer list.release()
+            let i = list.selected_index()?
+            if i >= 0 { say(a, "Colour: ${COLOURS[i.to_u64()]}", winui.InfoBarSeverity.Informational)? }
+        },
+        .Volume => {
+            let volume = winui.Slider.take(a.page.find_name("Volume")?)?
+            defer volume.release()
+            let level = winui.ProgressBar.take(a.page.find_name("Level")?)?
+            defer level.release()
+            level.set_value(volume.value()?)?
+        },
+        .Agree => {
+            let box = winui.CheckBox.take(a.page.find_name("Agree")?)?
+            defer box.release()
+            let ticked = box.is_checked()?
+            defer ticked.release()
+            // A null object is how Windows says "no value".
+            let answer = if ticked.is_null() { "not sure" } else if ticked.value()? { "yes" } else { "no" }
+            say(a, "You said $answer.", winui.InfoBarSeverity.Informational)?
+        },
+        .Theme => {
+            let dark = winui.ToggleSwitch.take(a.page.find_name("Theme")?)?
+            defer dark.release()
+            a.page.set_requested_theme(if dark.is_on()? { winui.ElementTheme.Dark } else { winui.ElementTheme.Light })?
+        },
+        .Ask => {
+            let element = winui.UIElement.cast(a.page.object())?
+            defer element.release()
+            let root = element.xaml_root()?
+            defer root.release()
+            // A dialog has to be told which window it belongs to.
+            a.dialog.set_xaml_root(root)?
+            let showing = a.dialog.show_async()?
+            showing.release()
+        },
+        .Answered => {
+            let closed = winui.ContentDialogClosedEventArgs.cast(args)?
+            defer closed.release()
+            if closed.result()? == winui.ContentDialogResult.Primary { say(a, "Glad to hear it.", winui.InfoBarSeverity.Success)? }
+            else { say(a, "Give it time.", winui.InfoBarSeverity.Warning)? }
+        },
+        .Count => {
+            busy(a, true)?
+            // The queue and handler are COM objects that any thread may use, so pass their addresses.
+            let job = std.hot.box_new_shared(Job { answer: a.answer, queue: a.queue, counted: a.counted })
+            let _ = Threads.submit(Callbacks.work().raw(), job, 0)
+        },
+        .Counted => {
+            busy(a, false)?
+            let n = std.hot.with_box<u64, u64>(a.answer) { n => n }
+            say(a, "The other thread counted to $n.", winui.InfoBarSeverity.Success)?
+        },
+    }
+}
+
+fn say(a: App, text: str, severity: winui.InfoBarSeverity) needs { std.Unsafe, winui.WinUI } fails { winrt.Failed } {
+    let status = winui.InfoBar.take(a.page.find_name("Status")?)?
+    defer status.release()
+    status.set_severity(severity)?
+    status.set_message(text)?
+}
+
+fn busy(a: App, on: bool) needs { std.Unsafe, winui.WinUI } fails { winrt.Failed } {
+    let ring = winui.ProgressRing.take(a.page.find_name("Busy")?)?
+    defer ring.release()
+    ring.set_is_active(on)?
+    let button = winui.Button.take(a.page.find_name("Count")?)?
+    defer button.release()
+    let control = winui.Control.cast(button.object())?
+    defer control.release()
+    control.set_is_enabled(!on)?
+}
+
+// ── Another thread ──────────────────────────────────────────────────────────────────────────
+
+@derive(Copy)
+struct Job { answer: u64, queue: winui.DispatcherQueue, counted: winui.DispatcherQueueHandler }
+
+/// Runs on a Windows thread-pool thread. It must not touch any control.
+@c_fn("controls_work")
+pub fn work(instance: u64, job: u64) {
+    let j = std.hot.box_take<Job>(job)
+    provide { std.Unsafe } { provide { winui.WinUI, Threads } {
+        let n: u64 = 0
+        for _ in 0..10 { Threads.sleep(100); n += 10 }
+        std.hot.with_box_mut<u64, ()>(j.answer) { mut a => a = n }
+        // Ask the window's thread to take over. This fails only if the window has gone.
+        let _ = try j.queue.try_enqueue(j.counted)
+    } }
+}

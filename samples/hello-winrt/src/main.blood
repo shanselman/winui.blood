@@ -1,0 +1,31 @@
+namespace hello_winrt
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { std.Unsafe } { provide { winrt.Com, Calls } {
+        try { show()?; 0 } catch { f => { std.sys.Stdio.eprintln("Failed: ${f.message()}"); 1 } }
+    } }
+}
+
+fn show() needs { std.Unsafe, winrt.Com, Calls, std.sys.Stdio } fails { winrt.Failed } {
+    winrt.init(.Multi)?
+
+    // Create an object, call its methods and release it.
+    let day = Calendar.new()?
+    defer day.release()
+    day.set_to_now()?
+    std.sys.Stdio.eprintln("Today is ${day.day_of_week_as_full_string()?}, ${day.month_as_full_string()?} ${day.day()?}.")
+
+    // An enum is its own type, so it can't be mixed up with a number or with another enum.
+    let days: u64 = 0
+    while day.day_of_week()? != DayOfWeek.Friday { day.add_days(1)?; days += 1 }
+    std.sys.Stdio.eprintln("Days until Friday: $days")
+
+    // Create an object from arguments, and call a static method.
+    let page = Uri.create_uri("https://github.com/anomalyco/blood")?
+    defer page.release()
+    std.sys.Stdio.eprintln("Host ${page.host()?}, path ${page.path()?}")
+    std.sys.Stdio.eprintln("Escaped: ${Uri.escape_component("50% off & more")?}")
+
+    // Windows' own errors arrive as failures with a message.
+    try { let _ = Uri.create_uri("not a web address")? } catch { f => std.sys.Stdio.eprintln("A bad address gives: ${f.message()}") }
+}

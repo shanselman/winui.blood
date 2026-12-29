@@ -1,0 +1,14 @@
+/// A WinUI 3 window with a text box and a button.
+Package {
+    name: "hello-winui"
+    version: "0.1.0"
+    src: "src"
+    entry: "hello_winui.main"
+    deps: [Dep { name: "winrt", allow_ffi: true }, Dep { name: "winui", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["@indirect", "hello_*"]
+        // Without this, a console window opens too.
+        windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    }
+    windows: Windows { product: "Hello WinUI", description: "Hello WinUI" }
+}

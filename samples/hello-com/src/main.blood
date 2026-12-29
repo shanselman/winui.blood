@@ -1,0 +1,51 @@
+/// Creates a shortcut to Notepad in the current folder, with the COM object Explorer uses.
+///
+/// WinRT metadata doesn't cover older COM interfaces, so this declares the methods by hand. Each
+/// interface's page on Microsoft Learn names its header file. Use the C++ header for the method
+/// order, because Learn lists methods alphabetically. Count from 3, after COM's own three.
+namespace hello_com
+
+priv const CLSID_ShellLink: winrt.Guid = winrt.guid("00021401-0000-0000-c000-000000000046")
+// shobjidl_core.h
+priv const IID_IShellLinkW: winrt.Guid = winrt.guid("000214f9-0000-0000-c000-000000000046")
+priv const SHELL_LINK_SET_DESCRIPTION: u64 = 7
+priv const SHELL_LINK_SET_PATH: u64 = 20
+// objidl.h
+priv const IID_IPersistFile: winrt.Guid = winrt.guid("0000010b-0000-0000-c000-000000000046")
+priv const PERSIST_FILE_SAVE: u64 = 6
+
+extern service Ole {
+    fn create(class: winrt.Guid, outer: u64, context: u32, iid: winrt.Guid, mut r: u64) -> i32 = "CoCreateInstance"
+    fn full_path(@ptr name: [u16], len: u32, @ptr mut full: [u16], file_part: u64) -> u32 = "GetFullPathNameW"
+    /// HRESULT SetPath(LPCWSTR) and HRESULT SetDescription(LPCWSTR)
+    @indirect fn set_text(fp: u64, this: u64, @ptr text: [u16]) -> i32
+    /// HRESULT Save(LPCOLESTR file, BOOL remember)
+    @indirect fn save(fp: u64, this: u64, @ptr file: [u16], remember: i32) -> i32
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    provide { std.Unsafe } { provide { winrt.Com, Ole } {
+        try {
+            create_shortcut("Notepad.lnk", "C:\\Windows\\System32\\notepad.exe", "Made with Blood")?
+            std.sys.Stdio.eprintln("Created Notepad.lnk in this folder.")
+            0
+        } catch { f => { std.sys.Stdio.eprintln("Failed: ${f.message()}"); 1 } }
+    } }
+}
+
+fn create_shortcut(file: str, target: str, description: str) needs { std.Unsafe, winrt.Com, Ole } fails { winrt.Failed } {
+    winrt.init(.Single)?
+    let link: u64 = 0
+    // 1 is CLSCTX_INPROC_SERVER: load the object into this process.
+    winrt.check(Ole.create(CLSID_ShellLink, 0, 1, IID_IShellLinkW, mut link))?
+    defer winrt.release(link)
+    winrt.check(Ole.set_text(winrt.method(link, SHELL_LINK_SET_PATH)?, link, winrt.wide(target)))?
+    winrt.check(Ole.set_text(winrt.method(link, SHELL_LINK_SET_DESCRIPTION)?, link, winrt.wide(description)))?
+
+    // The same object can save itself, but through another interface. It wants a full path.
+    let full: [u16; 260] = [0u16; 260]
+    winrt.check_win32(Ole.full_path(winrt.wide(file), 260, mut full, 0).to_i32())?
+    let storage = winrt.query(link, IID_IPersistFile)?
+    defer winrt.release(storage)
+    winrt.check(Ole.save(winrt.method(storage, PERSIST_FILE_SAVE)?, storage, full, 1))?
+}

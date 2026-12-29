@@ -1,0 +1,132 @@
+/// Starts WinUI and holds what the metadata can't generate.
+namespace winui
+
+/// Functions looked up while the program runs, the app object's own, and a little of user32.
+pub shareable extern service Shell {
+    fn module(@ptr name: [u16]) -> u64 = "GetModuleHandleW"
+    fn proc_address(module: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress"
+    fn set_dpi_context(context: i64) -> i32 = "SetProcessDpiAwarenessContext"
+    fn window_dpi(window: u64) -> u32 = "GetDpiForWindow"
+    fn message_box(owner: u64, @ptr text: [u16], @ptr title: [u16], flags: u32) -> i32 = "MessageBoxW"
+    fn exit_process(code: u32) = "ExitProcess"
+
+    @indirect fn create_dependency(fp: u64, user: u64, @ptr family: [u16], min_version: u64, architectures: i32, lifetime: i32, artifact: u64, options: i32, mut id: u64) -> i32
+    @indirect fn add_dependency(fp: u64, id: u64, rank: i32, options: i32, mut context: u64, mut full_name: u64) -> i32
+    @indirect fn launched(fp: u64, state: u64)
+    @indirect fn metadata(fp: u64, this: u64, a: u64, b: u64) -> i32
+
+    // The addresses of the functions in app.blood.
+    @c_symbol("winui_start") fn on_start() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+    @c_symbol("winui_app_query") fn app_query() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winui_app_add_ref") fn app_add_ref() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winui_app_release") fn app_release() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winui_app_iids") fn app_iids() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winui_app_name") fn app_name() -> std.ffi.CFn<fn(u64, u64) -> i32>
+    @c_symbol("winui_app_trust") fn app_trust() -> std.ffi.CFn<fn(u64, u64) -> i32>
+    @c_symbol("winui_app_launched") fn app_launched() -> std.ffi.CFn<fn(u64, u64) -> i32>
+    @c_symbol("winui_meta_query") fn meta_query() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winui_meta_add_ref") fn meta_add_ref() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winui_meta_release") fn meta_release() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winui_meta_type") fn meta_type() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winui_meta_type_by_name") fn meta_type_by_name() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winui_meta_xmlns") fn meta_xmlns() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+}
+
+/// Everything WinUI code needs, besides `std.Unsafe`.
+pub bundle WinUI = { winrt.Vtbl, winrt.Sys, Calls, Shell }
+
+/// The Windows App Runtime to use: the 2.x family, 2.5.1 or newer.
+pub const RUNTIME_FAMILY: str = "Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe"
+/// 2.5.1.0, as four 16-bit numbers.
+pub const RUNTIME_MIN: u64 = 0x0002_0005_0001_0000
+
+/// Runs a WinUI app until its last window closes, and returns the exit code for `main`.
+///
+/// `launched(state)` is called once, when it's time to create a window. If WinUI can't start, the
+/// user sees a message box called `name`.
+pub fn run(name: str, launched: std.ffi.CFn<fn(u64) -> ()>, state: u64) -> u8 needs { std.Unsafe, WinUI } {
+    // Sharp text on high-resolution screens (PER_MONITOR_AWARE_V2). C# apps say this in a manifest.
+    let _ = Shell.set_dpi_context(-4)
+    try { winrt.init(.Single)?; start_runtime()? } catch {
+        f => {
+            fatal(name, "This app needs Windows 11 and Windows App Runtime 2.5.1 or newer (x64):\nhttps://aka.ms/windowsappsdk", f)
+            return 1
+        },
+    }
+    try { start_application(name, launched.raw(), state)?; 0 } catch {
+        f => { fatal(name, "WinUI couldn't start.", f); 1 },
+    }
+}
+
+/// Shows an error and ends the process.
+pub fn fatal(name: str, what: str, why: winrt.Failed) needs { WinUI } {
+    // 0x10 is MB_ICONERROR.
+    let _ = Shell.message_box(0, winrt.wide("$what\n\n${why.message()}"), winrt.wide(name), 0x10)
+    Shell.exit_process(1)
+}
+
+/// Lets this process use the installed Windows App Runtime. A packaged (MSIX) app names it in its
+/// manifest instead. Windows 11 can do it with these two functions, so no extra DLL is needed.
+pub fn start_runtime() needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    let id: u64 = 0
+    let context: u64 = 0
+    let name: u64 = 0
+    winrt.check(Shell.create_dependency(windows_11_function(c"TryCreatePackageDependency")?, 0, winrt.wide(RUNTIME_FAMILY), RUNTIME_MIN, 0, 0, 0, 0, mut id))?
+    defer winrt.Sys.free(id)
+    winrt.check(Shell.add_dependency(windows_11_function(c"AddPackageDependency")?, id, 0, 0, mut context, mut name))?
+    winrt.Sys.free(name)
+}
+
+/// Looked up by name so that the program can still start, and explain itself, on Windows 10.
+priv fn windows_11_function(name: std.ffi.CStr) -> u64 needs { WinUI } fails { winrt.Failed } {
+    let p = Shell.proc_address(Shell.module(winrt.wide("kernelbase.dll")), name)
+    // ERROR_PROC_NOT_FOUND
+    if p == 0 { fail winrt.Failed { code: 0x8007_007F } }
+    p
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────────────────────
+
+/// Builds controls from XAML text.
+pub fn load_xaml(xaml: str) -> FrameworkElement needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    FrameworkElement.take(XamlReader.load(xaml)?)?
+}
+
+/// Puts `page` in the window.
+pub fn set_page(w: Window, page: FrameworkElement) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    let e = UIElement.cast(page.object())?
+    defer e.release()
+    w.set_content(e)?
+}
+
+/// Text as an object, for properties such as `Button.Content`. Release the result.
+pub fn boxed(text: str) -> winrt.Object needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    PropertyValue.create_string(text)?
+}
+
+/// The window's handle, for Win32 functions.
+pub fn window_handle(w: Window) -> u64 needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    // IWindowNative is a plain COM interface, so WinRT metadata doesn't list it. Method 3 gets the handle.
+    let native = winrt.query(w.raw, winrt.guid("eecdbf0e-bae9-4cb6-a68e-9598e1cb57bb"))?
+    defer winrt.release(native)
+    let h: u64 = 0
+    winrt.check(Calls.call_out_u64(winrt.method(native, 3)?, native, mut h))?
+    h
+}
+
+/// Sizes a window in the same units as XAML, whatever the screen's scale.
+pub fn resize(w: Window, width: i32, height: i32) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    let dpi = Shell.window_dpi(window_handle(w)?).to_i32()
+    let host = w.app_window()?
+    defer host.release()
+    host.resize(SizeInt32 { width: width * dpi / 96, height: height * dpi / 96 })?
+}
+
+/// The Windows 11 background that picks up the desktop's colours.
+pub fn use_mica(w: Window) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
+    let mica = MicaBackdrop.new()?
+    defer mica.release()
+    let backdrop = SystemBackdrop.cast(mica.object())?
+    defer backdrop.release()
+    w.set_system_backdrop(backdrop)?
+}

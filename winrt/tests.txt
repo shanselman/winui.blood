@@ -1,0 +1,13 @@
+# In-memory Windows classes that the tests use to send every kind of value both ways. Regenerate:
+#
+#     dotnet run --project tools/winmd -- gen winrt/tests.txt winrt/src/bindings_tests.blood
+
+namespace winrt.api
+
+Windows.Foundation.PropertyValue : CreateInt32 CreateInt64 CreateSingle CreateDouble CreateBoolean CreateString CreateGuid CreatePoint CreateRect
+Value = Windows.Foundation.IPropertyValue : Type GetInt32 GetInt64 GetSingle GetDouble GetBoolean GetString GetGuid GetPoint GetRect
+Windows.Foundation.Uri : CreateUri AbsoluteUri Port
+Windows.Foundation.Collections.PropertySet : new Insert Lookup Size MapChanged
+MapChangedHandler = Windows.Foundation.Collections.MapChangedEventHandler<String, Object>
+MapChangedArgs = Windows.Foundation.Collections.IMapChangedEventArgs<String> : Key CollectionChange
+Windows.Storage.FileAttributes

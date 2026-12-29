@@ -1,0 +1,20 @@
+/// WinUI 3 windows and controls from Blood, with no C code.
+Package {
+    name: "winui"
+    version: "0.1.0"
+    src: "src"
+    deps: [Dep { name: "winrt", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: [
+            "@indirect"
+            "winui_*"
+            "GetModuleHandleW"
+            "GetProcAddress"
+            "SetProcessDpiAwarenessContext"
+            "GetDpiForWindow"
+            "MessageBoxW"
+            "ExitProcess"
+        ]
+        windows: Link { libs: ["user32"] }
+    }
+}

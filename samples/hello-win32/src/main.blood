@@ -1,0 +1,45 @@
+namespace hello_win32
+
+/// Each line gives a Windows function a Blood name and signature.
+extern service Windows {
+    fn uptime() -> u64 = "GetTickCount64"
+    fn system_folder(@ptr mut text: [u16], len: u32) -> u32 = "GetSystemDirectoryW"
+    fn file_attributes(@ptr path: [u16]) -> u32 = "GetFileAttributesW"
+    fn last_error() -> u32 = "GetLastError"
+}
+
+/// A Windows error number, from `GetLastError`.
+@derive(Copy, Show)
+struct Win32Error { code: u32 }
+
+/// A function that fills in a buffer: Windows writes UTF-16 text and returns its length.
+fn system_folder() -> str needs { Windows } fails { Win32Error } {
+    let text: [u16; 260] = [0u16; 260]
+    let len = Windows.system_folder(mut text, 260).to_u64()
+    if len == 0 || len > 260 { fail Win32Error { code: Windows.last_error() } }
+    std.utf16.utf16_to_utf8_lossy(text[0..len])
+}
+
+/// A function that takes text: Windows wants UTF-16 with a zero at the end.
+fn is_folder(path: str) -> bool needs { Windows } fails { Win32Error } {
+    let text = std.utf16.utf8_to_utf16(path)
+    text.push(0)
+    let attributes = Windows.file_attributes(text)
+    // INVALID_FILE_ATTRIBUTES means it failed. FILE_ATTRIBUTE_DIRECTORY is 0x10.
+    if attributes == std.u32.MAX { fail Win32Error { code: Windows.last_error() } }
+    attributes & 0x10 != 0
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    provide { Windows } {
+        std.sys.Stdio.eprintln("Windows has been running for ${Windows.uptime() / 60_000} minutes.")
+        try {
+            let folder = system_folder()?
+            std.sys.Stdio.eprintln("$folder is a folder: ${is_folder(folder)?}")
+            let _ = is_folder("C:\\no\\such\\folder")?
+        } catch {
+            // 3 is ERROR_PATH_NOT_FOUND.
+            Win32Error { code } => std.sys.Stdio.eprintln("Asking about a missing folder gives Windows error $code."),
+        }
+    }
+}

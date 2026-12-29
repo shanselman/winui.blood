@@ -1,0 +1,13 @@
+/// More controls, a dialog, and work on another thread.
+Package {
+    name: "winui-controls"
+    version: "0.1.0"
+    src: "src"
+    entry: "winui_controls.main"
+    deps: [Dep { name: "winrt", allow_ffi: true }, Dep { name: "winui", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["@indirect", "controls_*", "TrySubmitThreadpoolCallback", "Sleep"]
+        windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+    }
+    windows: Windows { product: "WinUI controls", description: "WinUI controls" }
+}

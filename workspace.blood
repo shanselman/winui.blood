@@ -1,0 +1,5 @@
+/// Copy `winrt` and `winui` into your own repo to use them: see docs/sharing-code.md.
+Workspace {
+    members: ["winrt", "winui", "samples/*"]
+    toolchain: "0.0.26"
+}

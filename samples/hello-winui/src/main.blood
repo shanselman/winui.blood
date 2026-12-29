@@ -1,0 +1,97 @@
+namespace hello_winui
+
+/// The functions below that Windows calls. This gets their addresses.
+extern service Callbacks {
+    @c_symbol("hello_launched") fn launched() -> std.ffi.CFn<fn(u64) -> ()>
+    @c_symbol("hello_clicked") fn clicked() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+}
+
+/// Everything the app remembers between events.
+struct App {
+    clicks: u64 = 0
+    /// The controls, once the window exists.
+    page: Option<Page> = .None
+}
+
+@derive(Copy)
+struct Page { name: winui.TextBox, greeting: winui.TextBlock }
+
+const PAGE: str = r#"
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            Padding="32" Spacing="16">
+    <TextBlock Text="Hello from Blood" Style="{ThemeResource TitleTextBlockStyle}"/>
+    <TextBox x:Name="NameBox" Header="Your name" PlaceholderText="Ada"/>
+    <Button x:Name="GreetButton" Content="Greet" Style="{ThemeResource AccentButtonStyle}"/>
+    <TextBlock x:Name="Greeting" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap"/>
+</StackPanel>
+"#
+
+pub fn main() -> u8 {
+    // Blood has no global variables. The app's state goes in a box, and Windows hands the box's
+    // number back with every event.
+    let app = std.hot.box_new(App {})
+    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+        winui.run("Hello WinUI", Callbacks.launched(), app)
+    } }
+}
+
+@c_fn("hello_launched")
+pub fn launched(app: u64) {
+    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+        try { show_window(app)? } catch { f => winui.fatal("Hello WinUI", "The window couldn't open.", f) }
+    } }
+}
+
+fn show_window(app: u64) needs { std.Unsafe, winui.WinUI, Callbacks } fails { winrt.Failed } {
+    let page = winui.load_xaml(PAGE)?
+    defer page.release()
+
+    let button = winui.Button.take(page.find_name("GreetButton")?)?
+    defer button.release()
+    let handler = winui.RoutedEventHandler.new(Callbacks.clicked(), app)?
+    defer handler.release()
+    let _ = button.on_click(handler)?
+
+    // These two are kept for later events, so they aren't released here.
+    let controls = Page {
+        name: winui.TextBox.take(page.find_name("NameBox")?)?
+        greeting: winui.TextBlock.take(page.find_name("Greeting")?)?
+    }
+    std.hot.with_box_mut<App, ()>(app) { mut a => a.page = .Some(controls) }
+
+    let window = winui.Window.new()?
+    window.set_title("Hello WinUI")?
+    winui.use_mica(window)?
+    winui.set_page(window, page)?
+    winui.resize(window, 480, 360)?
+    window.activate()?
+}
+
+@c_fn("hello_clicked")
+pub fn clicked(app: u64, sender: u64, args: u64) {
+    provide { std.Unsafe } { provide { winui.WinUI } {
+        // Take the state out while we work. If something we do raises another event, that handler
+        // finds the box empty and returns, instead of changing state we're halfway through using.
+        let .Some(a) = std.hot.try_box_take<App>(app) else { return }
+        try { greet(mut a)? } catch { f => winui.fatal("Hello WinUI", "The greeting failed.", f) }
+        std.hot.box_put(app, move a)
+    } }
+}
+
+fn greet(mut a: App) needs { std.Unsafe, winui.WinUI } fails { winrt.Failed } {
+    let .Some(page) = a.page else { return }
+    a.clicks += 1
+    page.greeting.set_text(greeting(page.name.text()?, a.clicks))?
+}
+
+/// Kept apart from Windows so that a test can call it.
+fn greeting(name: str, clicks: u64) -> str {
+    let who = if name.trim() == "" { "stranger" } else { name.trim() }
+    if clicks == 1 { "Hello, $who!" } else { "Hello again, $who! That's $clicks clicks." }
+}
+
+test "the greeting counts clicks and copes with no name" {
+    assert greeting("Ada", 1) == "Hello, Ada!"
+    assert greeting("  ", 3) == "Hello again, stranger! That's 3 clicks."
+}

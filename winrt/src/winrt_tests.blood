@@ -1,0 +1,134 @@
+/// Runs the library against real Windows classes that only touch this process's memory.
+namespace winrt
+
+test "a GUID in text becomes the 16 bytes Windows uses" {
+    assert guid("00112233-4455-6677-8899-aabbccddeeff") == Guid { lo: 0x6677_4455_0011_2233, hi: 0xFFEE_DDCC_BBAA_9988 }
+    assert guid("AABBCCDD-0000-0000-0000-000000000000").lo == 0xAABB_CCDD
+}
+
+test "every kind of value survives a trip through Windows" {
+    provide { std.Unsafe } { provide { Com, api.Calls } {
+        init(.Multi)?
+        assert boxed(api.PropertyValue.create_int32(-7)?)?.get_int32()? == -7
+        assert boxed(api.PropertyValue.create_int64(-5_000_000_000)?)?.get_int64()? == -5_000_000_000
+        assert boxed(api.PropertyValue.create_single(1.5)?)?.get_single()? == 1.5
+        assert boxed(api.PropertyValue.create_double(-0.25)?)?.get_double()? == -0.25
+        assert boxed(api.PropertyValue.create_boolean(true)?)?.get_boolean()?
+        assert !boxed(api.PropertyValue.create_boolean(false)?)?.get_boolean()?
+        let id = guid("00112233-4455-6677-8899-aabbccddeeff")
+        assert boxed(api.PropertyValue.create_guid(id)?)?.get_guid()? == id
+        for text in ["", "plain", "café 🩸 日本", "has\0zero"] {
+            assert boxed(api.PropertyValue.create_string(text)?)?.get_string()? == text
+        }
+        // Eight bytes travel in a register, and sixteen by address.
+        let point = api.Point { x: 1.5, y: -2.5 }
+        assert boxed(api.PropertyValue.create_point(point)?)?.get_point()? == point
+        let rect = api.Rect { x: 1.0, y: 2.0, width: 3.0, height: 4.0 }
+        let r = boxed(api.PropertyValue.create_rect(rect)?)?
+        assert r.get_rect()? == rect
+        assert r.type()? == api.PropertyType.Rect
+    } }
+}
+
+/// Swaps an object for its value interface. The tests don't release it, as their process soon ends.
+priv fn boxed(o: Object) -> api.Value needs { std.Unsafe, Com } fails { Failed } {
+    api.Value.take(o)?
+}
+
+test "mistakes are errors, not crashes" {
+    provide { std.Unsafe } { provide { Com, api.Calls } {
+        init(.Multi)?
+        let text = api.PropertyValue.create_string("not a dictionary")?
+        defer text.release()
+        assert code(try api.PropertySet.cast(text)) == E_NOINTERFACE
+        assert code(try api.PropertySet.cast(Object.none())) == E_POINTER
+        // Windows' own errors come back too: E_INVALIDARG for something that isn't an address.
+        assert code(try api.Uri.create_uri("no scheme")) == 0x8007_0057
+        assert Failed { code: 0x8007_0005 }.message().ends_with("(0x80070005)")
+    } }
+}
+
+priv fn code<T>(r: Result<T, Failed>) -> u32 { match r { .Ok(_) => 0, .Err(e) => e.code } }
+
+test "flags combine" {
+    let both = api.FileAttributes.ReadOnly.with(api.FileAttributes.Archive)
+    assert both.value() == 33
+}
+
+// ── Events ──────────────────────────────────────────────────────────────────────────────────
+
+struct Seen { count: u64 = 0, last: str = "" }
+
+extern service Callbacks {
+    @c_symbol("winrt_test_changed") fn changed() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
+}
+
+@c_fn("winrt_test_changed")
+pub fn changed(state: u64, sender: u64, args: u64) {
+    provide { std.Unsafe } { provide { Com, api.Calls } {
+        let key = try {
+            let a = api.MapChangedArgs.cast(Object.from_raw(args))?
+            defer a.release()
+            a.key()?
+        } catch { f => f.message() }
+        std.hot.with_box_mut<Seen, ()>(state) { mut s => s.count += 1; s.last = key.clone() }
+    } }
+}
+
+test "Windows calls a Blood event handler until it's removed" {
+    let state = std.hot.box_new(Seen {})
+    provide { std.Unsafe } { provide { Com, api.Calls, Callbacks } {
+        init(.Multi)?
+        let set = api.PropertySet.new()?
+        defer set.release()
+        let handler = api.MapChangedHandler.new(Callbacks.changed(), state)?
+        let token = set.on_map_changed(handler)?
+        handler.release()
+        let _ = set.insert("first", Object.none())?
+        let _ = set.insert("second", Object.none())?
+        set.off_map_changed(token)?
+        let _ = set.insert("third", Object.none())?
+        assert set.size()? == 3
+    } }
+    let seen = std.hot.box_into_inner<Seen>(state)
+    assert seen.count == 2 && seen.last == "second"
+}
+
+test "many threads can hold one handler" {
+    provide { std.Unsafe } { provide { Com, Callbacks, std.tasks.PoolTasks } {
+        let handler = delegate(Callbacks.changed().raw(), 0, IID_IUnknown, 2)?
+        // std.Unsafe can't cross threads, so look these up first.
+        let add = method(handler, 1)?
+        let drop = method(handler, 2)?
+        let threads: Vec<u64> = [0, 1, 2, 3, 4, 5, 6, 7]
+        std.tasks.par_for(threads) { _ =>
+            for _ in 0..50_000 {
+                let _ = Vtbl.count(add, handler)
+                let _ = Vtbl.count(drop, handler)
+            }
+        }
+        assert load(handler + COUNT) == 1
+        release(handler)
+    } }
+}
+
+test "cast adds a reference and take doesn't" {
+    provide { std.Unsafe } { provide { Com, api.Calls } {
+        init(.Multi)?
+        let set = api.PropertySet.new()?
+        assert references(set.object()) == 1
+        let map = api.PropertySet.cast(set.object())?
+        assert references(set.object()) == 2
+        let same = api.PropertySet.take(map.object())?
+        assert references(set.object()) == 2
+        same.release()
+        assert references(set.object()) == 1
+        set.release()
+    } }
+}
+
+/// Release returns how many references are left.
+priv fn references(o: Object) -> u32 needs { std.Unsafe, Com } {
+    add_ref(o.raw())
+    Vtbl.count(load(load(o.raw()) + 16), o.raw())
+}

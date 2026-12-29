@@ -1,0 +1,11 @@
+/// Uses a classic COM interface declared by hand.
+Package {
+    name: "hello-com"
+    src: "src"
+    entry: "hello_com.main"
+    deps: [Dep { name: "winrt", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["@indirect", "CoCreateInstance", "GetFullPathNameW"]
+        windows: Link { libs: ["ole32"] }
+    }
+}

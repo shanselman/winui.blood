@@ -1,0 +1,219 @@
+/// The parts every COM or WinRT call needs: interface IDs, errors, strings, creating objects and
+/// calling their methods.
+///
+/// A COM object is an address. The first 8 bytes there hold the address of its method table, and
+/// each entry in that table is the address of a function. Calling method 7 means reading entry 7
+/// and calling it with the object as the first argument.
+namespace winrt
+
+/// The 16 bytes of a Windows GUID, as two little-endian words.
+@repr(C) @derive(Copy, Eq)
+pub struct Guid { pub lo: u64, pub hi: u64 }
+
+/// Reads a GUID written the usual way, such as "00000000-0000-0000-c000-000000000046".
+/// In a `const`, a mistake is a compile error.
+pub fn guid(text: str) -> Guid {
+    assert text.len == 36
+    // Which character pair fills each of the 16 bytes, lowest byte first.
+    let at: [u64; 16] = [6, 4, 2, 0, 11, 9, 16, 14, 19, 21, 24, 26, 28, 30, 32, 34]
+    let lo: u64 = 0
+    let hi: u64 = 0
+    for i in 0..8 {
+        let shift = (i * 8).to_u32()
+        lo = lo | (hex_pair(text, at[i]) << shift)
+        hi = hi | (hex_pair(text, at[i + 8]) << shift)
+    }
+    Guid { lo, hi }
+}
+
+priv fn hex_pair(text: str, i: u64) -> u64 { hex_digit(text.byte(i)) * 16 + hex_digit(text.byte(i + 1)) }
+priv fn hex_digit(c: u8) -> u64 {
+    let n = c.to_u64()
+    if n >= 48 && n <= 57 { return n - 48 }
+    let letter = n | 32
+    assert letter >= 97 && letter <= 102
+    letter - 87
+}
+
+pub const IID_IUnknown: Guid = guid("00000000-0000-0000-c000-000000000046")
+pub const IID_IInspectable: Guid = guid("af86e2e0-b12d-4c6a-9c5a-d7aa65101e90")
+/// Answering to this says the object may be called from any thread.
+pub const IID_IAgileObject: Guid = guid("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90")
+
+// ── Windows functions ───────────────────────────────────────────────────────────────────────
+
+/// Calls through a method table. Blood checks the arguments against these declarations, but it
+/// can't check that the address really is a function that takes them.
+pub shareable extern service Vtbl {
+    @indirect fn count(fp: u64, this: u64) -> u32
+    @indirect fn query(fp: u64, this: u64, iid: Guid, mut r: u64) -> i32
+    @indirect fn compose(fp: u64, this: u64, outer: u64, mut inner: u64, mut r: u64) -> i32
+    @indirect fn event(fp: u64, state: u64, sender: u64, args: u64)
+}
+
+pub shareable extern service Sys {
+    fn ro_initialize(kind: i32) -> i32 = "RoInitialize"
+    fn ro_factory(name: u64, iid: Guid, mut r: u64) -> i32 = "RoGetActivationFactory"
+    fn ro_activate(name: u64, mut r: u64) -> i32 = "RoActivateInstance"
+    fn string_create(@ptr units: [u16], len: u32, mut r: u64) -> i32 = "WindowsCreateString"
+    fn string_delete(s: u64) -> i32 = "WindowsDeleteString"
+    fn string_buffer(s: u64, mut len: u32) -> u64 = "WindowsGetStringRawBuffer"
+    fn alloc(bytes: u64) -> u64 = "CoTaskMemAlloc"
+    fn free(p: u64) = "CoTaskMemFree"
+    fn process_heap() -> u64 = "GetProcessHeap"
+    fn heap_lock(heap: u64) -> i32 = "HeapLock"
+    fn heap_unlock(heap: u64) -> i32 = "HeapUnlock"
+    fn last_error() -> u32 = "GetLastError"
+    fn format_message(flags: u32, source: u64, code: u32, language: u32, @ptr mut text: [u16], len: u32, args: u64) -> u32 = "FormatMessageW"
+
+    // The addresses of the functions in delegate.blood, to put in method tables.
+    @c_symbol("winrt_query") fn on_query() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winrt_add_ref") fn on_add_ref() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winrt_release") fn on_release() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winrt_invoke") fn on_invoke() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+}
+
+/// What code that calls COM needs, besides `std.Unsafe`.
+pub bundle Com = { Vtbl, Sys }
+
+// ── Errors ──────────────────────────────────────────────────────────────────────────────────
+
+/// A failed COM or WinRT call. `code` is its HRESULT.
+@derive(Copy, Eq, Show)
+pub struct Failed { pub code: u32 }
+
+pub const E_NOINTERFACE: u32 = 0x8000_4002
+pub const E_POINTER: u32 = 0x8000_4003
+pub const E_OUTOFMEMORY: u32 = 0x8007_000E
+
+/// Fails if an HRESULT reports an error. Those are the negative ones.
+pub fn check(hr: i32) fails { Failed } {
+    if hr < 0 { fail Failed { code: hr.to_u32() } }
+}
+
+/// Fails with `GetLastError` if a Win32 function returned 0 to report an error.
+pub fn check_win32(ok: i32) needs { Sys } fails { Failed } {
+    if ok == 0 { fail Failed { code: 0x8007_0000 | (Sys.last_error() & 0xFFFF) } }
+}
+
+/// Windows' own description, then the code: "Access is denied. (0x80070005)".
+pub fn Failed.message(f: Failed) -> str needs { Sys } {
+    let text: [u16; 512] = [0u16; 512]
+    // FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS
+    let n = Sys.format_message(0x1200, 0, f.code, 0, mut text, 512, 0).to_u64()
+    while n > 0 && text[n - 1] <= 32 { n -= 1 }
+    let code = "0x${std.text.fmt_hex_u64_upper(f.code.to_u64(), 8)}"
+    if n == 0 { return code }
+    "${std.utf16.utf16_to_utf8_lossy(text[0..n])} ($code)"
+}
+
+// ── Starting up ─────────────────────────────────────────────────────────────────────────────
+
+/// `Single` is for a thread that shows windows. `Multi` is for everything else.
+@derive(Copy, Eq)
+pub enum Apartment { Single, Multi }
+
+/// Prepares this thread for COM and WinRT. Call it before anything else here.
+pub fn init(kind: Apartment) needs { Sys } fails { Failed } {
+    check(Sys.ro_initialize(if kind == .Single { 0 } else { 1 }))?
+}
+
+// ── Memory and method tables ────────────────────────────────────────────────────────────────
+
+pub fn load(addr: u64) -> u64 needs { std.Unsafe } { std.ffi.Ptr.from_raw<u64>(addr).read() }
+pub fn store(addr: u64, v: u64) needs { std.Unsafe } { std.ffi.MutPtr.from_raw<u64>(addr).write(v) }
+
+/// The address of method `slot` of `obj`.
+pub fn method(obj: u64, slot: u64) -> u64 needs { std.Unsafe } fails { Failed } {
+    if obj == 0 { fail Failed { code: E_POINTER } }
+    load(load(obj) + slot * 8)
+}
+
+/// Every COM object starts with the same three methods: 0 QueryInterface, 1 AddRef, 2 Release.
+/// This is QueryInterface: "do you also answer to `iid`?" The caller releases the result.
+pub fn query(obj: u64, iid: Guid) -> u64 needs { std.Unsafe, Vtbl } fails { Failed } {
+    let r: u64 = 0
+    check(Vtbl.query(method(obj, 0)?, obj, iid, mut r))?
+    r
+}
+
+pub fn add_ref(obj: u64) needs { std.Unsafe, Vtbl } {
+    if obj != 0 { let _ = Vtbl.count(load(load(obj) + 8), obj) }
+}
+
+pub fn release(obj: u64) needs { std.Unsafe, Vtbl } {
+    if obj != 0 { let _ = Vtbl.count(load(load(obj) + 16), obj) }
+}
+
+/// Any WinRT object. Like the generated types, it's one reference that you release.
+@repr(transparent) @derive(Copy, Eq)
+pub struct Object { priv raw: u64 }
+
+/// Wraps an address, such as an event's `sender`. It doesn't add a reference.
+pub fn Object.from_raw(raw: u64) -> Object needs { std.Unsafe } { Object { raw } }
+pub fn Object.none() -> Object { Object { raw: 0 } }
+pub fn Object.raw(o: Object) -> u64 { o.raw }
+pub fn Object.is_null(o: Object) -> bool { o.raw == 0 }
+pub fn Object.release(o: Object) needs { std.Unsafe, Vtbl } { release(o.raw) }
+
+// ── Strings ─────────────────────────────────────────────────────────────────────────────────
+
+/// UTF-16 with a zero at the end, for Win32 parameters called LPCWSTR or PCWSTR.
+pub fn wide(s: str) -> Vec<u16> {
+    let units = std.utf16.utf8_to_utf16(s)
+    units.push(0)
+    units
+}
+
+/// A new HSTRING, WinRT's own string. Free it with [[drop_string]].
+pub fn hstring(s: str) -> u64 needs { Sys } fails { Failed } {
+    let units = wide(s)
+    let r: u64 = 0
+    check(Sys.string_create(units, (units.len() - 1).to_u32(), mut r))?
+    r
+}
+
+pub fn drop_string(h: u64) needs { Sys } { let _ = Sys.string_delete(h) }
+
+/// Copies an HSTRING's text, then frees the HSTRING.
+pub fn take_string(h: u64) -> str needs { std.Unsafe, Sys } {
+    let len: u32 = 0
+    let p = Sys.string_buffer(h, mut len)
+    let units: Vec<u16> = Vec.with_capacity(len.to_u64())
+    let src = std.ffi.Ptr.from_raw<u16>(p)
+    for i in 0..len.to_u64() { units.push(src.read_at(i)) }
+    drop_string(h)
+    std.utf16.utf16_to_utf8_lossy(units)
+}
+
+// ── Creating objects ────────────────────────────────────────────────────────────────────────
+
+/// The object that holds a class's static methods and constructors.
+pub fn factory(class: str, iid: Guid) -> u64 needs { Sys } fails { Failed } {
+    let name = hstring(class)?
+    defer drop_string(name)
+    let r: u64 = 0
+    check(Sys.ro_factory(name, iid, mut r))?
+    r
+}
+
+/// Creates a `class` that needs no arguments.
+pub fn activate(class: str, iid: Guid) -> u64 needs { std.Unsafe, Com } fails { Failed } {
+    let name = hstring(class)?
+    defer drop_string(name)
+    let r: u64 = 0
+    check(Sys.ro_activate(name, mut r))?
+    defer release(r)
+    query(r, iid)?
+}
+
+/// Creates a class that allows subclassing, without subclassing it. Most XAML classes are these.
+pub fn compose(class: str, factory_iid: Guid, slot: u64) -> u64 needs { std.Unsafe, Com } fails { Failed } {
+    let f = factory(class, factory_iid)?
+    defer release(f)
+    let inner: u64 = 0
+    let r: u64 = 0
+    check(Vtbl.compose(method(f, slot)?, f, 0, mut inner, mut r))?
+    release(inner)
+    r
+}

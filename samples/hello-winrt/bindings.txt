@@ -1,0 +1,8 @@
+# The WinRT classes this sample uses. Regenerate from the repo's top folder:
+#
+#     dotnet run --project tools/winmd -- gen samples/hello-winrt/bindings.txt samples/hello-winrt/src/bindings.blood
+
+namespace hello_winrt
+
+Windows.Globalization.Calendar : new SetToNow AddDays DayOfWeek DayOfWeekAsFullString MonthAsFullString Day
+Windows.Foundation.Uri : CreateUri Host Path EscapeComponent
