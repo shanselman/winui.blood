@@ -52,7 +52,7 @@ deps: [Dep { name: "winrt", allow_ffi: true }, Dep { name: "winui", allow_ffi: t
 ffi: Ffi { symbols: ["@indirect"] }
 ```
 
-**Use a Git submodule,** and list its folders as `members`. The [bloodbit](https://github.com/anything-that-has-blood/bloodbit) game engine is shared this way. You can update it with Git, but `package.lock` doesn't cover it and every clone needs `git submodule update --init`.
+**Use a Git submodule,** and list its folders as `members`, such as `vendor/winui.blood/winrt`. The [bloodbit](https://github.com/anything-that-has-blood/bloodbit) game engine is shared this way. You can update it with Git, but `package.lock` doesn't cover it and every clone needs `git submodule update --init`.
 
 ## How a library calls your app
 
