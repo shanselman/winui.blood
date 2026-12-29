@@ -16,9 +16,11 @@ You need:
 - [Blood 0.0.26](https://github.com/anomalyco/blood) and what it needs on Windows: Visual Studio's C++ build tools, with Clang
 - [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) 2.5.1 or newer, for the WinUI samples only
 
-From this folder, in PowerShell:
+In PowerShell:
 
 ```powershell
+git clone https://github.com/shanselman/winui.blood
+cd winui.blood
 blood run hello_win32.main
 blood run hello_winui.main
 ```
@@ -58,7 +60,7 @@ You can't add this repo with `blood pkg add`, because Blood 0.0.26 doesn't let d
 | `samples` | The samples above |
 | `tools/winmd` | Reads Windows' metadata and writes typed Blood bindings. Needs the .NET 10 SDK or newer, and only when you add types |
 | `scripts` | Start an app, publish one, and test every sample |
-| `upstream` | Draft comments for existing Blood issues. **None have been posted** |
+| `upstream` | Related Blood issues, what our testing adds, and a script that reproduces the package limit |
 
 To run the tests:
 
