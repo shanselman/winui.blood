@@ -1,6 +1,6 @@
 # Known problems
 
-What we ran into with Blood 0.0.26 on Windows, and what to do about it. Issues were last read on 29 December 2026.
+What we ran into with Blood 0.0.28 on Windows, and what to do about it. Issues were last read on 30 December 2026.
 
 | Problem | What to do | Blood issue |
 |---|---|---|

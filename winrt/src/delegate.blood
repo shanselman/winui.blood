@@ -43,7 +43,7 @@ pub fn read_guid(p: u64) -> Guid needs { std.Unsafe } { Guid { lo: load(p), hi: 
 
 /// Adds 1 to the count at `addr`, or takes 1 away, and returns the new count.
 ///
-/// Any thread may do this, and Blood 0.0.26 has no atomic operations on memory it didn't allocate.
+/// Any thread may do this, and Blood 0.0.28 has no atomic operations on memory it didn't allocate.
 /// The process heap's lock is used because it isn't part of the object: with a lock inside, one
 /// thread could free the object while another is still letting go of it.
 pub fn change_count(addr: u64, up: bool) -> u32 needs { std.Unsafe, Sys } {
