@@ -1,6 +1,6 @@
 # Related Blood issues
 
-These open issues in the [Blood project](https://github.com/anomalyco/blood) affect COM, WinRT and WinUI code. Here is what our testing on Blood 0.0.26 (`#2be6ca2d`), Windows 11 x64, adds to each.
+These open issues in the [Blood project](https://github.com/anomalyco/blood) affect COM, WinRT and WinUI code. Here is what our testing on Blood 0.0.28 (`#905363dd`), Windows 11 x64, adds to each.
 
 | Issue | What we found |
 |---|---|

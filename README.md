@@ -6,14 +6,14 @@ Samples, guidance and reusable code for writing Windows apps in [Blood](https://
 
 This is a sample by Scott Hanselman, not a Microsoft product. Blood is pre-alpha, so expect things here to break as it changes.
 
-**Tested with** Blood 0.0.26, Windows 11 x64 (build 26340) and Windows App Runtime 2.7.2. Not tried: ARM64 and Windows 10.
+**Tested with** Blood 0.0.28, Windows 11 x64 (build 26340) and Windows App Runtime 2.7.2. Not tried: ARM64 and Windows 10.
 
 ## Try it
 
 You need:
 
 - Windows 11
-- [Blood 0.0.26](https://github.com/anomalyco/blood) and what it needs on Windows: Visual Studio's C++ build tools, with Clang
+- [Blood 0.0.28](https://github.com/anomalyco/blood) and what it needs on Windows: Visual Studio's C++ build tools, with Clang
 - [Windows App Runtime](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads) 2.5.1 or newer, for the WinUI samples only
 
 In PowerShell:
@@ -46,7 +46,7 @@ blood run hello_winui.main
 
 That makes a separate folder with a copy of `hello-winui` and the libraries it needs.
 
-You can't add this repo with `blood pkg add`, because Blood 0.0.26 doesn't let downloaded packages use raw memory, and every COM call needs it. [Sharing code](docs/sharing-code.md) explains the rule, what you *can* publish as a package, and how to stay up to date.
+You can't add this repo with `blood pkg add`, because Blood 0.0.28 doesn't let downloaded packages use raw memory, and every COM call needs it. [Sharing code](docs/sharing-code.md) explains the rule, what you *can* publish as a package, and how to stay up to date.
 
 ## Learn how it works
 
@@ -54,7 +54,7 @@ You can't add this repo with `blood pkg add`, because Blood 0.0.26 doesn't let d
 2. [WinUI](docs/winui.md): windows, events, app state and threads, and when to choose Blood's own `ui` package instead
 3. [Shipping your app](docs/shipping.md): the two things a clean PC is missing, and how to test for them
 4. [Sharing code](docs/sharing-code.md): packages, copying, and adding more Windows types
-5. [Known problems](docs/problems.md): what doesn't work in Blood 0.0.26, with workarounds
+5. [Known problems](docs/problems.md): what doesn't work in Blood 0.0.28, with workarounds
 
 ## What's in the repo
 
@@ -81,7 +81,7 @@ Others are using Blood on Windows too:
 - [BloodCam](https://github.com/saboorsarem/BloodCam) by saboorsarem is a screen recorder with its interface, encoder and file writer in Blood. Its COM calls for screen capture are in one C file, and its notes list sound capture and Windows Graphics Capture as blocked by the lack of COM and WinRT support. The techniques here may help with both.
 - [kouhe3](https://github.com/anomalyco/blood/issues/5384) is generating Blood bindings from Microsoft's Win32 metadata, which would cover thousands of functions and COM interfaces. This repo's generator reads WinRT metadata only.
 - [gdblood](https://github.com/Den1zzDev/gdblood) by Den1zzDev connects Blood to the Godot engine and meets many of the same problems with tables of functions.
-- Blood's own [`ui`](https://github.com/anomalyco/blood/tree/v0.0.26/pkg/ui) package draws windows on Windows, macOS and Linux.
+- Blood's own [`ui`](https://github.com/anomalyco/blood/tree/v0.0.28/pkg/ui) package draws windows on Windows, macOS and Linux.
 - This code started in [credentialexplorer.blood](https://github.com/shanselman/credentialexplorer.blood), a port of the C# app [Credential Explorer](https://github.com/shanselman/CredentialExplorer).
 
 ## License

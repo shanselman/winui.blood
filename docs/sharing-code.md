@@ -11,12 +11,12 @@ Blood has no central package site. You publish a package by pushing a Git reposi
 | Reads or writes memory through a pointer | No |
 | Calls COM methods, so anything WinRT or WinUI | No |
 
-You can check this yourself: [fetched-packages.ps1](../upstream/fetched-packages.ps1) builds one of each and fetches them. On Blood 0.0.26 it prints:
+You can check this yourself: [fetched-packages.ps1](../upstream/fetched-packages.ps1) builds one of each and fetches them. On Blood 0.0.28 it prints:
 
 ```text
 === plain function
 fetched: ok: check
-runs:    up for 28870312 ms
+runs:    up for 132776250 ms
 
 === plain callback
 fetched: ok: check
