@@ -53,7 +53,7 @@ priv fn code<T>(r: Result<T, Failed>) -> u32 { match r { .Ok(_) => 0, .Err(e) =>
 
 test "flags combine" {
     let both = api.FileAttributes.ReadOnly.with(api.FileAttributes.Archive)
-    assert both.value() == 34
+    assert both.value() == 33
 }
 
 // ── Events ──────────────────────────────────────────────────────────────────────────────────
