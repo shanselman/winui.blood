@@ -74,6 +74,8 @@ blood test                    # the libraries, against real Windows objects in m
 .\scripts\test-samples.ps1    # builds, runs and clicks through every sample
 ```
 
+Every pull request runs `blood check` and `blood test` automatically. Run `test-samples.ps1` yourself, because it opens real windows.
+
 ## Related work
 
 Others are using Blood on Windows too:

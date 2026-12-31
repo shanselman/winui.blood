@@ -1,0 +1,36 @@
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2025 # Has Clang, the MSVC tools and the Windows SDK, which Blood needs
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the Blood version this repo pins
+        run: |
+          $file = 'workspace.blood'
+          # A pull request can change this file, so accept only a plain X.Y.Z version.
+          $pins = @(Get-Content $file | Where-Object { $_ -match '^\s*toolchain:' })
+          if ($pins.Count -ne 1 -or $pins[0] -notmatch '^\s*toolchain: "([0-9]+\.[0-9]+\.[0-9]+)"\s*$') {
+            throw "Expected one line like: toolchain: `"1.2.3`" in $file"
+          }
+          $version = $Matches[1]
+          $installer = "$env:RUNNER_TEMP\install-blood.ps1"
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$version/tools/install/install.ps1" -OutFile $installer
+          & $installer -Version $version
+          "$env:LOCALAPPDATA\Programs\Blood\bin" >> $env:GITHUB_PATH
+
+      - run: blood --version
+      - run: blood check
+      - run: blood test
