@@ -59,7 +59,7 @@ pub fn change_count(addr: u64, up: bool) -> u32 needs { std.Unsafe, Sys } {
 @c_fn("winrt_query")
 pub fn on_query(this: u64, iid: u64, r: u64) -> i32 {
     if r == 0 { return E_POINTER.to_i32() }
-    provide { std.Unsafe } { provide { Com } {
+    provide { std.Unsafe, Com } {
         let want = read_guid(iid)
         if want == IID_IUnknown || want == IID_IAgileObject || want == read_guid(this + IID) {
             let _ = change_count(this + COUNT, true)
@@ -69,29 +69,29 @@ pub fn on_query(this: u64, iid: u64, r: u64) -> i32 {
             store(r, 0)
             E_NOINTERFACE.to_i32()
         }
-    } }
+    }
 }
 
 @c_fn("winrt_add_ref")
 pub fn on_add_ref(this: u64) -> u32 {
-    provide { std.Unsafe } { provide { Com } { change_count(this + COUNT, true) } }
+    provide { std.Unsafe, Com } { change_count(this + COUNT, true) }
 }
 
 @c_fn("winrt_release")
 pub fn on_release(this: u64) -> u32 {
-    provide { std.Unsafe } { provide { Com } {
+    provide { std.Unsafe, Com } {
         let n = change_count(this + COUNT, false)
         if n == 0 { Sys.free(this) }
         n
-    } }
+    }
 }
 
 @c_fn("winrt_invoke")
 pub fn on_invoke(this: u64, sender: u64, args: u64) -> i32 {
-    provide { std.Unsafe } { provide { Com } {
+    provide { std.Unsafe, Com } {
         let n = load(this + ARGUMENTS)
         // Registers for arguments the event doesn't have hold leftovers.
         Vtbl.event(load(this + TARGET), load(this + STATE), if n > 0 { sender } else { 0 }, if n > 1 { args } else { 0 })
         0
-    } }
+    }
 }

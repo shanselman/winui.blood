@@ -33,9 +33,9 @@ Both need `VCRUNTIME140.dll`: see [shipping](shipping.md).
 ```blood
 pub fn main() -> u8 {
     let app = std.hot.box_new(App {})
-    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+    provide { std.Unsafe, winui.WinUI, Callbacks } {
         winui.run("Hello WinUI", Callbacks.launched(), app)
-    } }
+    }
 }
 ```
 
