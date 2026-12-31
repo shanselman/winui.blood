@@ -31,16 +31,16 @@ pub fn main() -> u8 {
     // Blood has no global variables. The app's state goes in a box, and Windows hands the box's
     // number back with every event.
     let app = std.hot.box_new(App {})
-    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+    provide { std.Unsafe, winui.WinUI, Callbacks } {
         winui.run("Hello WinUI", Callbacks.launched(), app)
-    } }
+    }
 }
 
 @c_fn("hello_launched")
 pub fn launched(app: u64) {
-    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+    provide { std.Unsafe, winui.WinUI, Callbacks } {
         try { show_window(app)? } catch { f => winui.fatal("Hello WinUI", "The window couldn't open.", f) }
-    } }
+    }
 }
 
 fn show_window(app: u64) needs { std.Unsafe, winui.WinUI, Callbacks } fails { winrt.Failed } {
@@ -70,13 +70,13 @@ fn show_window(app: u64) needs { std.Unsafe, winui.WinUI, Callbacks } fails { wi
 
 @c_fn("hello_clicked")
 pub fn clicked(app: u64, sender: u64, args: u64) {
-    provide { std.Unsafe } { provide { winui.WinUI } {
+    provide { std.Unsafe, winui.WinUI } {
         // Take the state out while we work. If something we do raises another event, that handler
         // finds the box empty and returns, instead of changing state we're halfway through using.
         let .Some(a) = std.hot.try_box_take<App>(app) else { return }
         try { greet(mut a)? } catch { f => winui.fatal("Hello WinUI", "The greeting failed.", f) }
         std.hot.box_put(app, move a)
-    } }
+    }
 }
 
 fn greet(mut a: App) needs { std.Unsafe, winui.WinUI } fails { winrt.Failed } {

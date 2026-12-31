@@ -139,7 +139,7 @@ Events work the other way round: Windows calls your function. Three pieces make 
 ```blood
 @c_fn("hello_clicked")
 pub fn clicked(app: u64, sender: u64, args: u64) {
-    provide { std.Unsafe } { provide { winui.WinUI } { … } }
+    provide { std.Unsafe, winui.WinUI } { … }
 }
 ```
 

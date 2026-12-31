@@ -60,16 +60,16 @@ const DIALOG: str = r#"
 
 pub fn main() -> u8 {
     let app = std.hot.box_new(Option<App>.None)
-    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+    provide { std.Unsafe, winui.WinUI, Callbacks } {
         winui.run("WinUI controls", Callbacks.launched(), app)
-    } }
+    }
 }
 
 @c_fn("controls_launched")
 pub fn launched(app: u64) {
-    provide { std.Unsafe } { provide { winui.WinUI, Callbacks } {
+    provide { std.Unsafe, winui.WinUI, Callbacks } {
         try { std.hot.box_put(app, Option<App>.Some(open(app)?)) } catch { f => winui.fatal("WinUI controls", "The window couldn't open.", f) }
-    } }
+    }
 }
 
 /// Everything created here is kept until the app ends, unless it's released.
@@ -159,9 +159,9 @@ pub fn on_event(state: u64, sender: u64, args: u64) {
     // Empty means we're already handling an event, and this one came from a change we just made.
     let .Some(slot) = std.hot.try_box_take<Option<App>>(e.app) else { return }
     if slot is .Some(a) {
-        provide { std.Unsafe } { provide { winui.WinUI, Callbacks, Threads } {
+        provide { std.Unsafe, winui.WinUI, Callbacks, Threads } {
             try { handle(a, e.kind, winrt.Object.from_raw(args))? } catch { f => winui.fatal("WinUI controls", "Something went wrong.", f) }
-        } }
+        }
     }
     std.hot.box_put(e.app, move slot)
 }
@@ -254,11 +254,11 @@ struct Job { answer: u64, queue: winui.DispatcherQueue, counted: winui.Dispatche
 @c_fn("controls_work")
 pub fn work(instance: u64, job: u64) {
     let j = std.hot.box_into_inner<Job>(job)
-    provide { std.Unsafe } { provide { winui.WinUI, Threads } {
+    provide { std.Unsafe, winui.WinUI, Threads } {
         let n: u64 = 0
         for _ in 0..10 { Threads.sleep(100); n += 10 }
         std.hot.with_box_mut<u64, ()>(j.answer) { mut a => a = n }
         // Ask the window's thread to take over. This fails only if the window has gone.
         let _ = try j.queue.try_enqueue(j.counted)
-    } }
+    }
 }

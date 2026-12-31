@@ -14,12 +14,12 @@ What we ran into with Blood 0.0.28 on Windows, and what to do about it. Issues w
 | Builds can fail in very deep folders | Keep your project's path short | [#2108, "Windows: installed blood.exe fails with "I/O errno 2" on projects >= ~93 chars…"](https://github.com/anomalyco/blood/issues/2108). We haven't hit this ourselves |
 | `blood lint` can call a private callback dead code when only Windows calls it | Make the callback `pub` | [#10818, "A private `@c_fn` used only through `@c_symbol` is reported as dead…"](https://github.com/anomalyco/blood/issues/10818) |
 | No atomic operations on memory Windows gave you | Use a Windows lock, as `change_count` in [delegate.blood](../winrt/src/delegate.blood) does | [#4157, "Atomic loads and stores through `std.ffi.Ptr`…"](https://github.com/anomalyco/blood/issues/4157) |
-| A confusing error when a helper provides a layer that uses `@indirect` | Provide the layer in `main`, a test or a `@c_fn`, inside `provide { std.Unsafe }` | [#2383, "Windows: a layer that calls `std.os.lstat_bytes` can't be provided anywhere…"](https://github.com/anomalyco/blood/issues/2383) |
+| A confusing error when a helper provides a layer that uses `@indirect` | Provide the layer in `main`, a test or a `@c_fn`, with `std.Unsafe` in the same `provide` block | [#2383, "Windows: a layer that calls `std.os.lstat_bytes` can't be provided anywhere…"](https://github.com/anomalyco/blood/issues/2383) |
 
 ## Things that surprised us
 
 - **`std.Unsafe` can't cross threads.** Look up the addresses first, then use only `shareable` services in the other thread.
-- **`provide { std.Unsafe, X }` isn't the same as nesting them.** If `X` has `@indirect` calls, write `provide { std.Unsafe } { provide { X } { … } }`.
+- **A service with `@indirect` calls can't be provided without `std.Unsafe`.** List both in one block: `provide { std.Unsafe, X } { … }`. Before Blood 0.0.28 this took two nested blocks, so you may still see that in older code.
 - **There's no `println`.** `std.sys.Stdio.eprintln` is the short way to print, and it goes to stderr. For stdout, use `write_out`, which can fail.
 - **`IPersistFile.Save` wants a full path.** A bare file name gives "The parameter is incorrect."
 

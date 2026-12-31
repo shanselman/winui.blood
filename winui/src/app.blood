@@ -58,9 +58,9 @@ priv fn start_application(launched: u64, state: u64) needs { std.Unsafe, WinUI }
 /// WinUI calls this once its thread is ready for an Application.
 @c_fn("winui_start")
 pub fn on_start(app: u64, args: u64, unused: u64) {
-    provide { std.Unsafe } { provide { WinUI } {
+    provide { std.Unsafe, WinUI } {
         try { create_application(app)? } catch { f => fatal("WinUI", "WinUI couldn't create the application.", f) }
-    } }
+    }
 }
 
 priv fn create_application(app: u64) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
@@ -91,11 +91,11 @@ priv fn load_styles() needs { std.Unsafe, WinUI } fails { winrt.Failed } {
 
 @c_fn("winui_app_launched")
 pub fn app_launched(this: u64, args: u64) -> i32 {
-    provide { std.Unsafe } { provide { WinUI } {
+    provide { std.Unsafe, WinUI } {
         try { load_styles()? } catch { f => fatal("WinUI", "WinUI couldn't load its styles.", f) }
         Shell.launched(winrt.load(this + LAUNCHED), winrt.load(this + STATE))
         0
-    } }
+    }
 }
 
 priv fn find(app: u64, iid: u64, r: u64) -> i32 needs { std.Unsafe, WinUI } {
@@ -117,15 +117,15 @@ priv fn find(app: u64, iid: u64, r: u64) -> i32 needs { std.Unsafe, WinUI } {
 
 @c_fn("winui_app_query")
 pub fn app_query(this: u64, iid: u64, r: u64) -> i32 {
-    provide { std.Unsafe } { provide { WinUI } { find(this, iid, r) } }
+    provide { std.Unsafe, WinUI } { find(this, iid, r) }
 }
 @c_fn("winui_app_add_ref")
 pub fn app_add_ref(this: u64) -> u32 {
-    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this + COUNT, true) } }
+    provide { std.Unsafe, WinUI } { winrt.change_count(this + COUNT, true) }
 }
 @c_fn("winui_app_release")
 pub fn app_release(this: u64) -> u32 {
-    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this + COUNT, false) } }
+    provide { std.Unsafe, WinUI } { winrt.change_count(this + COUNT, false) }
 }
 
 // The three WinRT methods. Nothing needs real answers from them.
@@ -146,15 +146,15 @@ pub fn app_trust(this: u64, r: u64) -> i32 { provide { std.Unsafe } { std.ffi.Mu
 
 @c_fn("winui_meta_query")
 pub fn meta_query(this: u64, iid: u64, r: u64) -> i32 {
-    provide { std.Unsafe } { provide { WinUI } { find(this - METADATA, iid, r) } }
+    provide { std.Unsafe, WinUI } { find(this - METADATA, iid, r) }
 }
 @c_fn("winui_meta_add_ref")
 pub fn meta_add_ref(this: u64) -> u32 {
-    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this - METADATA + COUNT, true) } }
+    provide { std.Unsafe, WinUI } { winrt.change_count(this - METADATA + COUNT, true) }
 }
 @c_fn("winui_meta_release")
 pub fn meta_release(this: u64) -> u32 {
-    provide { std.Unsafe } { provide { WinUI } { winrt.change_count(this - METADATA + COUNT, false) } }
+    provide { std.Unsafe, WinUI } { winrt.change_count(this - METADATA + COUNT, false) }
 }
 
 priv fn forward(this: u64, slot: u64, a: u64, b: u64) -> i32 needs { std.Unsafe, WinUI } {
@@ -163,13 +163,13 @@ priv fn forward(this: u64, slot: u64, a: u64, b: u64) -> i32 needs { std.Unsafe,
 }
 @c_fn("winui_meta_type")
 pub fn meta_type(this: u64, name: u64, r: u64) -> i32 {
-    provide { std.Unsafe } { provide { WinUI } { forward(this, 6, name, r) } }
+    provide { std.Unsafe, WinUI } { forward(this, 6, name, r) }
 }
 @c_fn("winui_meta_type_by_name")
 pub fn meta_type_by_name(this: u64, name: u64, r: u64) -> i32 {
-    provide { std.Unsafe } { provide { WinUI } { forward(this, 7, name, r) } }
+    provide { std.Unsafe, WinUI } { forward(this, 7, name, r) }
 }
 @c_fn("winui_meta_xmlns")
 pub fn meta_xmlns(this: u64, count: u64, list: u64) -> i32 {
-    provide { std.Unsafe } { provide { WinUI } { forward(this, 8, count, list) } }
+    provide { std.Unsafe, WinUI } { forward(this, 8, count, list) }
 }

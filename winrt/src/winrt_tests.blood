@@ -7,7 +7,7 @@ test "a GUID in text becomes the 16 bytes Windows uses" {
 }
 
 test "every kind of value survives a trip through Windows" {
-    provide { std.Unsafe } { provide { Com, api.Calls } {
+    provide { std.Unsafe, Com, api.Calls } {
         init(.Multi)?
         assert boxed(api.PropertyValue.create_int32(-7)?)?.get_int32()? == -7
         assert boxed(api.PropertyValue.create_int64(-5_000_000_000)?)?.get_int64()? == -5_000_000_000
@@ -27,7 +27,7 @@ test "every kind of value survives a trip through Windows" {
         let r = boxed(api.PropertyValue.create_rect(rect)?)?
         assert r.get_rect()? == rect
         assert r.type()? == api.PropertyType.Rect
-    } }
+    }
 }
 
 /// Swaps an object for its value interface. The tests don't release it, as their process soon ends.
@@ -36,7 +36,7 @@ priv fn boxed(o: Object) -> api.Value needs { std.Unsafe, Com } fails { Failed }
 }
 
 test "mistakes are errors, not crashes" {
-    provide { std.Unsafe } { provide { Com, api.Calls } {
+    provide { std.Unsafe, Com, api.Calls } {
         init(.Multi)?
         let text = api.PropertyValue.create_string("not a dictionary")?
         defer text.release()
@@ -46,7 +46,7 @@ test "mistakes are errors, not crashes" {
         // Windows' own errors come back too: E_INVALIDARG for something that isn't an address.
         assert code(try api.Uri.create_uri("no scheme")) == 0x8007_0057
         assert Failed { code: 0x8007_0005 }.message().ends_with("(0x80070005)")
-    } }
+    }
 }
 
 priv fn code<T>(r: Result<T, Failed>) -> u32 { match r { .Ok(_) => 0, .Err(e) => e.code } }
@@ -66,19 +66,19 @@ extern service Callbacks {
 
 @c_fn("winrt_test_changed")
 pub fn changed(state: u64, sender: u64, args: u64) {
-    provide { std.Unsafe } { provide { Com, api.Calls } {
+    provide { std.Unsafe, Com, api.Calls } {
         let key = try {
             let a = api.MapChangedArgs.cast(Object.from_raw(args))?
             defer a.release()
             a.key()?
         } catch { f => f.message() }
         std.hot.with_box_mut<Seen, ()>(state) { mut s => s.count += 1; s.last = key.clone() }
-    } }
+    }
 }
 
 test "Windows calls a Blood event handler until it's removed" {
     let state = std.hot.box_new(Seen {})
-    provide { std.Unsafe } { provide { Com, api.Calls, Callbacks } {
+    provide { std.Unsafe, Com, api.Calls, Callbacks } {
         init(.Multi)?
         let set = api.PropertySet.new()?
         defer set.release()
@@ -90,13 +90,13 @@ test "Windows calls a Blood event handler until it's removed" {
         set.off_map_changed(token)?
         let _ = set.insert("third", Object.none())?
         assert set.size()? == 3
-    } }
+    }
     let seen = std.hot.box_into_inner<Seen>(state)
     assert seen.count == 2 && seen.last == "second"
 }
 
 test "many threads can hold one handler" {
-    provide { std.Unsafe } { provide { Com, Callbacks, std.tasks.PoolTasks } {
+    provide { std.Unsafe, Com, Callbacks, std.tasks.PoolTasks } {
         let handler = delegate(Callbacks.changed().raw(), 0, IID_IUnknown, 2)?
         // std.Unsafe can't cross threads, so look these up first.
         let add = method(handler, 1)?
@@ -110,11 +110,11 @@ test "many threads can hold one handler" {
         }
         assert load(handler + COUNT) == 1
         release(handler)
-    } }
+    }
 }
 
 test "cast adds a reference and take doesn't" {
-    provide { std.Unsafe } { provide { Com, api.Calls } {
+    provide { std.Unsafe, Com, api.Calls } {
         init(.Multi)?
         let set = api.PropertySet.new()?
         assert references(set.object()) == 1
@@ -125,7 +125,7 @@ test "cast adds a reference and take doesn't" {
         same.release()
         assert references(set.object()) == 1
         set.release()
-    } }
+    }
 }
 
 /// Release returns how many references are left.

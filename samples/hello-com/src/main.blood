@@ -24,13 +24,13 @@ extern service Ole {
 }
 
 pub fn main() -> u8 needs { std.sys.Stdio } {
-    provide { std.Unsafe } { provide { winrt.Com, Ole } {
+    provide { std.Unsafe, winrt.Com, Ole } {
         try {
             create_shortcut("Notepad.lnk", "C:\\Windows\\System32\\notepad.exe", "Made with Blood")?
             std.sys.Stdio.eprintln("Created Notepad.lnk in this folder.")
             0
         } catch { f => { std.sys.Stdio.eprintln("Failed: ${f.message()}"); 1 } }
-    } }
+    }
 }
 
 fn create_shortcut(file: str, target: str, description: str) needs { std.Unsafe, winrt.Com, Ole } fails { winrt.Failed } {

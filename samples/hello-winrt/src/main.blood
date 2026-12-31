@@ -1,9 +1,9 @@
 namespace hello_winrt
 
 pub fn main() -> u8 needs { std.sys.Stdio } {
-    provide { std.Unsafe } { provide { winrt.Com, Calls } {
+    provide { std.Unsafe, winrt.Com, Calls } {
         try { show()?; 0 } catch { f => { std.sys.Stdio.eprintln("Failed: ${f.message()}"); 1 } }
-    } }
+    }
 }
 
 fn show() needs { std.Unsafe, winrt.Com, Calls, std.sys.Stdio } fails { winrt.Failed } {
