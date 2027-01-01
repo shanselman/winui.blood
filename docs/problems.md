@@ -1,6 +1,6 @@
 # Known problems
 
-What we ran into with Blood 0.0.29 on Windows, and what to do about it. Issues were last read on 31 December 2026.
+What we ran into with Blood on Windows, and what to do about it. Every row still applies to Blood 0.0.30: each issue is still open, and 0.0.30 changed nothing these rows depend on. We retested the `VCRUNTIME140.dll`, package, atomics and `@indirect` layer rows on it. Issues were last read on 1 January 2027.
 
 | Problem | What to do | Blood issue |
 |---|---|---|

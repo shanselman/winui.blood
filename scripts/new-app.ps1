@@ -22,7 +22,7 @@ foreach ($file in git -C $repo ls-files winrt winui tools samples/hello-winui sc
 }
 'winrt', 'winui' | ForEach-Object { Copy-Item (Join-Path $repo LICENSE) (Join-Path $Folder $_) }
 function Write-Text($path, $text) { [IO.File]::WriteAllText((Join-Path $Folder $path), $text) }
-Write-Text 'workspace.blood' "Workspace {`n    members: [`"winrt`", `"winui`", `"$Name`"]`n    toolchain: `"0.0.29`"`n}`n"
+Write-Text 'workspace.blood' "Workspace {`n    members: [`"winrt`", `"winui`", `"$Name`"]`n    toolchain: `"0.0.30`"`n}`n"
 foreach ($file in "$Name/package.blood", "$Name/src/main.blood") {
     $text = [IO.File]::ReadAllText((Join-Path $Folder $file))
     # hello_launched and hello_clicked are names in the finished program, not part of the namespace.

@@ -4,7 +4,7 @@ WinUI 3 is Microsoft's current toolkit for Windows apps: the controls you see in
 
 ## WinUI, or Blood's own `ui`?
 
-Blood has its own [`ui`](https://github.com/anomalyco/blood/tree/v0.0.29/pkg/ui) package. Try it first unless you have a reason to need WinUI.
+Blood has its own [`ui`](https://github.com/anomalyco/blood/tree/v0.0.30/pkg/ui) package. Try it first unless you have a reason to need WinUI.
 
 | | WinUI, with this repo | Blood's `ui` |
 |---|---|---|
