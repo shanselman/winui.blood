@@ -18,19 +18,19 @@ pub shareable extern service Shell {
 
     // The addresses of the functions in app.blood.
     @c_symbol("winui_start") fn on_start() -> std.ffi.CFn<fn(u64, u64, u64) -> ()>
-    @c_symbol("winui_app_query") fn app_query() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
-    @c_symbol("winui_app_add_ref") fn app_add_ref() -> std.ffi.CFn<fn(u64) -> u32>
-    @c_symbol("winui_app_release") fn app_release() -> std.ffi.CFn<fn(u64) -> u32>
+    @c_symbol("winui_app_query") fn app_query() -> std.ffi.CFn<fn(OverridesPtr, u64, u64) -> i32>
+    @c_symbol("winui_app_add_ref") fn app_add_ref() -> std.ffi.CFn<fn(OverridesPtr) -> u32>
+    @c_symbol("winui_app_release") fn app_release() -> std.ffi.CFn<fn(OverridesPtr) -> u32>
     @c_symbol("winui_app_iids") fn app_iids() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
     @c_symbol("winui_app_name") fn app_name() -> std.ffi.CFn<fn(u64, u64) -> i32>
     @c_symbol("winui_app_trust") fn app_trust() -> std.ffi.CFn<fn(u64, u64) -> i32>
-    @c_symbol("winui_app_launched") fn app_launched() -> std.ffi.CFn<fn(u64, u64) -> i32>
-    @c_symbol("winui_meta_query") fn meta_query() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
-    @c_symbol("winui_meta_add_ref") fn meta_add_ref() -> std.ffi.CFn<fn(u64) -> u32>
-    @c_symbol("winui_meta_release") fn meta_release() -> std.ffi.CFn<fn(u64) -> u32>
-    @c_symbol("winui_meta_type") fn meta_type() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
-    @c_symbol("winui_meta_type_by_name") fn meta_type_by_name() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
-    @c_symbol("winui_meta_xmlns") fn meta_xmlns() -> std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    @c_symbol("winui_app_launched") fn app_launched() -> std.ffi.CFn<fn(OverridesPtr, u64) -> i32>
+    @c_symbol("winui_meta_query") fn meta_query() -> std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+    @c_symbol("winui_meta_add_ref") fn meta_add_ref() -> std.ffi.CFn<fn(MetadataPtr) -> u32>
+    @c_symbol("winui_meta_release") fn meta_release() -> std.ffi.CFn<fn(MetadataPtr) -> u32>
+    @c_symbol("winui_meta_type") fn meta_type() -> std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+    @c_symbol("winui_meta_type_by_name") fn meta_type_by_name() -> std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+    @c_symbol("winui_meta_xmlns") fn meta_xmlns() -> std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
 }
 
 /// Everything WinUI code needs, besides `std.Unsafe`.

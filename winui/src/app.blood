@@ -7,48 +7,89 @@
 /// - `IXamlMetadataProvider`, which XAML asks about types it doesn't know, such as `InfoBar`.
 ///   WinUI has an object with the answers, so we forward the questions.
 ///
-/// Our object is one block of memory: 8-byte fields, then two method tables.
+/// Our object is one `App`, with both method tables inside it. Windows holds the address of its
+/// `overrides` field or its `metadata` field, depending on the interface it asked for.
 namespace winui
 
-priv const OVERRIDES: u64 = 0
-priv const METADATA: u64 = 8
-priv const COUNT: u64 = 16
-priv const INNER: u64 = 24
-priv const PROVIDER: u64 = 32
-priv const LAUNCHED: u64 = 40
-priv const STATE: u64 = 48
-priv const OVERRIDES_TABLE: u64 = 56
-priv const METADATA_TABLE: u64 = 112
-priv const SIZE: u64 = 184
+/// The address of an `App`'s `overrides` field, which is what Windows passes to that table's methods.
+@repr(transparent) @derive(Copy)
+priv struct OverridesPtr { priv raw: u64 }
+/// The same for its `metadata` field.
+@repr(transparent) @derive(Copy)
+priv struct MetadataPtr { priv raw: u64 }
+
+priv fn OverridesPtr.app(p: OverridesPtr) -> u64 { p.raw - OVERRIDES }
+priv fn MetadataPtr.app(p: MetadataPtr) -> u64 { p.raw - METADATA }
+
+@repr(C) @derive(Copy)
+priv struct OverridesTable {
+    query: std.ffi.CFn<fn(OverridesPtr, u64, u64) -> i32>
+    add_ref: std.ffi.CFn<fn(OverridesPtr) -> u32>
+    release: std.ffi.CFn<fn(OverridesPtr) -> u32>
+    iids: std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    name: std.ffi.CFn<fn(u64, u64) -> i32>
+    trust: std.ffi.CFn<fn(u64, u64) -> i32>
+    launched: std.ffi.CFn<fn(OverridesPtr, u64) -> i32>
+}
+
+@repr(C) @derive(Copy)
+priv struct MetadataTable {
+    query: std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+    add_ref: std.ffi.CFn<fn(MetadataPtr) -> u32>
+    release: std.ffi.CFn<fn(MetadataPtr) -> u32>
+    iids: std.ffi.CFn<fn(u64, u64, u64) -> i32>
+    name: std.ffi.CFn<fn(u64, u64) -> i32>
+    trust: std.ffi.CFn<fn(u64, u64) -> i32>
+    type_of: std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+    type_by_name: std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+    xmlns: std.ffi.CFn<fn(MetadataPtr, u64, u64) -> i32>
+}
+
+@repr(C) @derive(Copy)
+priv struct App {
+    /// The addresses of the two tables below.
+    overrides: u64
+    metadata: u64
+    count: u64
+    /// Windows' own Application, and WinUI's object that knows about types.
+    inner: u64
+    provider: u64
+    /// The app's function, and the state to pass it.
+    launched: u64
+    state: u64
+    overrides_table: OverridesTable
+    metadata_table: MetadataTable
+}
+
+// Another thread may be changing `count`, so the callbacks read one field at a time.
+priv const OVERRIDES: u64 = std.mem.offset_of<App>("overrides")
+priv const METADATA: u64 = std.mem.offset_of<App>("metadata")
+priv const COUNT: u64 = std.mem.offset_of<App>("count")
+priv const INNER: u64 = std.mem.offset_of<App>("inner")
+priv const PROVIDER: u64 = std.mem.offset_of<App>("provider")
+priv const LAUNCHED: u64 = std.mem.offset_of<App>("launched")
+priv const STATE: u64 = std.mem.offset_of<App>("state")
 
 /// Runs the message loop, and returns when the app ends.
 priv fn start_application(launched: u64, state: u64) needs { std.Unsafe, WinUI } fails { winrt.Failed } {
     // It lives until the process ends, so it's never freed.
-    let app = winrt.Sys.alloc(SIZE)
+    let app = winrt.Sys.alloc(std.mem.size_of<App>())
     if app == 0 { fail winrt.Failed { code: winrt.E_OUTOFMEMORY } }
-    winrt.store(app + OVERRIDES, app + OVERRIDES_TABLE)
-    winrt.store(app + METADATA, app + METADATA_TABLE)
-    winrt.store(app + COUNT, 1)
-    winrt.store(app + INNER, 0)
-    winrt.store(app + PROVIDER, 0)
-    winrt.store(app + LAUNCHED, launched)
-    winrt.store(app + STATE, state)
-    // Both tables begin with the same six methods: three from COM, three from WinRT.
-    for (table, query, add_ref, release) in [
-        (app + OVERRIDES_TABLE, Shell.app_query().raw(), Shell.app_add_ref().raw(), Shell.app_release().raw()),
-        (app + METADATA_TABLE, Shell.meta_query().raw(), Shell.meta_add_ref().raw(), Shell.meta_release().raw()),
-    ] {
-        winrt.store(table, query)
-        winrt.store(table + 8, add_ref)
-        winrt.store(table + 16, release)
-        winrt.store(table + 24, Shell.app_iids().raw())
-        winrt.store(table + 32, Shell.app_name().raw())
-        winrt.store(table + 40, Shell.app_trust().raw())
-    }
-    winrt.store(app + OVERRIDES_TABLE + 48, Shell.app_launched().raw())
-    winrt.store(app + METADATA_TABLE + 48, Shell.meta_type().raw())
-    winrt.store(app + METADATA_TABLE + 56, Shell.meta_type_by_name().raw())
-    winrt.store(app + METADATA_TABLE + 64, Shell.meta_xmlns().raw())
+    std.ffi.MutPtr.from_raw<App>(app).write(App {
+        overrides: app + std.mem.offset_of<App>("overrides_table")
+        metadata: app + std.mem.offset_of<App>("metadata_table")
+        count: 1, inner: 0, provider: 0, launched, state
+        overrides_table: OverridesTable {
+            query: Shell.app_query(), add_ref: Shell.app_add_ref(), release: Shell.app_release()
+            iids: Shell.app_iids(), name: Shell.app_name(), trust: Shell.app_trust()
+            launched: Shell.app_launched()
+        }
+        metadata_table: MetadataTable {
+            query: Shell.meta_query(), add_ref: Shell.meta_add_ref(), release: Shell.meta_release()
+            iids: Shell.app_iids(), name: Shell.app_name(), trust: Shell.app_trust()
+            type_of: Shell.meta_type(), type_by_name: Shell.meta_type_by_name(), xmlns: Shell.meta_xmlns()
+        }
+    })
 
     let started = ApplicationStarted.new(Shell.on_start(), app)?
     defer started.release()
@@ -70,7 +111,7 @@ priv fn create_application(app: u64) needs { std.Unsafe, WinUI } fails { winrt.F
     let inner: u64 = 0
     let whole: u64 = 0
     // Method 6 is CreateInstance(outer, out inner).
-    winrt.check(winrt.Vtbl.compose(winrt.method(f, 6)?, f, app, mut inner, mut whole))?
+    winrt.check(winrt.Vtbl.compose(winrt.method(f, 6)?, f, app + OVERRIDES, mut inner, mut whole))?
     winrt.store(app + INNER, inner)
 }
 
@@ -90,10 +131,10 @@ priv fn load_styles() needs { std.Unsafe, WinUI } fails { winrt.Failed } {
 }
 
 @c_fn("winui_app_launched")
-pub fn app_launched(this: u64, args: u64) -> i32 {
+pub fn app_launched(this: OverridesPtr, args: u64) -> i32 {
     provide { std.Unsafe, WinUI } {
         try { load_styles()? } catch { f => fatal("WinUI", "WinUI couldn't load its styles.", f) }
-        Shell.launched(winrt.load(this + LAUNCHED), winrt.load(this + STATE))
+        Shell.launched(winrt.load(this.app() + LAUNCHED), winrt.load(this.app() + STATE))
         0
     }
 }
@@ -116,16 +157,16 @@ priv fn find(app: u64, iid: u64, r: u64) -> i32 needs { std.Unsafe, WinUI } {
 }
 
 @c_fn("winui_app_query")
-pub fn app_query(this: u64, iid: u64, r: u64) -> i32 {
-    provide { std.Unsafe, WinUI } { find(this, iid, r) }
+pub fn app_query(this: OverridesPtr, iid: u64, r: u64) -> i32 {
+    provide { std.Unsafe, WinUI } { find(this.app(), iid, r) }
 }
 @c_fn("winui_app_add_ref")
-pub fn app_add_ref(this: u64) -> u32 {
-    provide { std.Unsafe, WinUI } { winrt.change_count(this + COUNT, true) }
+pub fn app_add_ref(this: OverridesPtr) -> u32 {
+    provide { std.Unsafe, WinUI } { winrt.change_count(this.app() + COUNT, true) }
 }
 @c_fn("winui_app_release")
-pub fn app_release(this: u64) -> u32 {
-    provide { std.Unsafe, WinUI } { winrt.change_count(this + COUNT, false) }
+pub fn app_release(this: OverridesPtr) -> u32 {
+    provide { std.Unsafe, WinUI } { winrt.change_count(this.app() + COUNT, false) }
 }
 
 // The three WinRT methods. Nothing needs real answers from them.
@@ -142,34 +183,34 @@ pub fn app_name(this: u64, r: u64) -> i32 { provide { std.Unsafe } { winrt.store
 @c_fn("winui_app_trust")
 pub fn app_trust(this: u64, r: u64) -> i32 { provide { std.Unsafe } { std.ffi.MutPtr.from_raw<i32>(r).write(0); 0 } }
 
-// ── Type questions from XAML. `this` points at the METADATA field, not at the start. ────────
+// ── Type questions from XAML ────────────────────────────────────────────────────────────────
 
 @c_fn("winui_meta_query")
-pub fn meta_query(this: u64, iid: u64, r: u64) -> i32 {
-    provide { std.Unsafe, WinUI } { find(this - METADATA, iid, r) }
+pub fn meta_query(this: MetadataPtr, iid: u64, r: u64) -> i32 {
+    provide { std.Unsafe, WinUI } { find(this.app(), iid, r) }
 }
 @c_fn("winui_meta_add_ref")
-pub fn meta_add_ref(this: u64) -> u32 {
-    provide { std.Unsafe, WinUI } { winrt.change_count(this - METADATA + COUNT, true) }
+pub fn meta_add_ref(this: MetadataPtr) -> u32 {
+    provide { std.Unsafe, WinUI } { winrt.change_count(this.app() + COUNT, true) }
 }
 @c_fn("winui_meta_release")
-pub fn meta_release(this: u64) -> u32 {
-    provide { std.Unsafe, WinUI } { winrt.change_count(this - METADATA + COUNT, false) }
+pub fn meta_release(this: MetadataPtr) -> u32 {
+    provide { std.Unsafe, WinUI } { winrt.change_count(this.app() + COUNT, false) }
 }
 
-priv fn forward(this: u64, slot: u64, a: u64, b: u64) -> i32 needs { std.Unsafe, WinUI } {
-    let provider = winrt.load(this - METADATA + PROVIDER)
-    Shell.metadata(winrt.load(winrt.load(provider) + slot * 8), provider, a, b)
+priv fn forward(this: MetadataPtr, offset: u64, a: u64, b: u64) -> i32 needs { std.Unsafe, WinUI } {
+    let provider = winrt.load(this.app() + PROVIDER)
+    Shell.metadata(winrt.load(winrt.load(provider) + offset), provider, a, b)
 }
 @c_fn("winui_meta_type")
-pub fn meta_type(this: u64, name: u64, r: u64) -> i32 {
-    provide { std.Unsafe, WinUI } { forward(this, 6, name, r) }
+pub fn meta_type(this: MetadataPtr, name: u64, r: u64) -> i32 {
+    provide { std.Unsafe, WinUI } { forward(this, std.mem.offset_of<MetadataTable>("type_of"), name, r) }
 }
 @c_fn("winui_meta_type_by_name")
-pub fn meta_type_by_name(this: u64, name: u64, r: u64) -> i32 {
-    provide { std.Unsafe, WinUI } { forward(this, 7, name, r) }
+pub fn meta_type_by_name(this: MetadataPtr, name: u64, r: u64) -> i32 {
+    provide { std.Unsafe, WinUI } { forward(this, std.mem.offset_of<MetadataTable>("type_by_name"), name, r) }
 }
 @c_fn("winui_meta_xmlns")
-pub fn meta_xmlns(this: u64, count: u64, list: u64) -> i32 {
-    provide { std.Unsafe, WinUI } { forward(this, 8, count, list) }
+pub fn meta_xmlns(this: MetadataPtr, count: u64, list: u64) -> i32 {
+    provide { std.Unsafe, WinUI } { forward(this, std.mem.offset_of<MetadataTable>("xmlns"), count, list) }
 }
